@@ -1,114 +1,108 @@
-# Minecraft Twitch Whitelister
+# Whitelister
 
-A Flask service that temporarily whitelists Twitch viewers on a Minecraft server when they redeem a channel points reward. Viewers are added for a configurable duration (default 2 hours), then automatically removed — server-side, so the timer survives the stream ending or the container restarting.
+A self-hosted service that whitelists Twitch viewers on your AMP Minecraft server. A viewer redeems a channel points reward and enters their Minecraft username. Whitelister adds them through AMP for a set time (default 2 hours), then removes them.
 
-Twitch EventSub is handled directly via WebSocket — no public HTTPS endpoint or Streamer.Bot required. A web dashboard lets you manage the whitelist and configure everything without touching files.
+It's a great tool to reward dedicated channel viewers, with the ability to walk around your Minecraft world for a limited time (giving them whatever role you choose).
 
-## How it works
+## Getting started
 
-1. A viewer redeems a channel points reward and enters their Minecraft username.
-2. The service receives the redemption via Twitch EventSub WebSocket.
-3. It sends `whitelist add <username>` to Minecraft via AMP's REST API.
-4. The username and expiry timestamp are saved to SQLite.
-5. A background thread checks every 60 seconds for expired entries and removes them.
-6. On restart, the service re-adds all non-expired entries to the whitelist (idempotent).
+You need three things before installing:
 
-## Prerequisites
+| Where                                                            | What                                                                                                                                                                                                               |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Minecraft Server `server.properties`                             | `white-list=true`                                                                                                                                                                                                  |
+| AMP (CubeCoders)                                                 | A running Minecraft instance, the URL of your AMP **ADS panel** (for example `http://192.168.1.50:8080`)                                                                                                           |
+| [dev.twitch.tv/console/apps](https://dev.twitch.tv/console/apps) | Register an application with the OAuth Redirect URL `https://YOUR-SERVER-IP:8765/twitch/callback` and Category **Other**. Click **Manage**, then **New Secret**, and copy the **Client ID** and **Client Secret**. |
 
-- Docker (Unraid has this built in)
-- AMP (CubeCoders) managing the Minecraft instance
-- `white-list=true` in Minecraft's `server.properties`
-- A Twitch app registered at [dev.twitch.tv](https://dev.twitch.tv/console/apps)
+Channel points rewards need a Twitch Affiliate or Partner channel.
 
-## Deployment (Unraid)
+## Install on Unraid/Docker
 
-The Docker image is built and published automatically to GitHub Container Registry on every push to `master`.
-
-### 1. Create the config file
-
-In Unraid, navigate to `/mnt/user/appdata/`, create a folder called `whitelister`, and inside it create `config.yaml`:
-
-```yaml
-amp:
-  url: "http://192.168.1.x:8080"  # AMP ADS panel URL
-  username: "admin"
-  password: "changeme"
-  instance_id: ""  # Set via the dashboard — don't edit manually
-
-service:
-  whitelist_duration_seconds: 7200   # 2 hours
-  expiry_check_interval_seconds: 60
-  secret_token: ""                   # Optional Bearer token for the HTTP endpoint
-
-twitch:
-  client_id: ""
-  client_secret: ""
-  channel_name: ""   # Your Twitch username
-  reward_id: ""      # Leave empty to trigger on any redemption
-
-database:
-  path: "/config/whitelist.db"
-
-logging:
-  level: "INFO"
-  file: ""
-```
-
-### 2. Add the container
-
-Go to **Docker → Add Container**:
+In the Unraid **Docker** tab, click **Add Container**.
 
 | Field | Value |
-|-------|-------|
-| Name | `whitelister` |
+| --- | --- |
+| Name | `Whitelister` |
 | Repository | `ghcr.io/sweevee1/whitelister:latest` |
-| Port mapping 1 | Host: `8764` → Container: `8764` |
-| Port mapping 2 | Host: `8765` → Container: `8765` |
-| Volume | Host: `/mnt/user/appdata/whitelister` → Container: `/config` |
+| Network Type | `Bridge` |
+| Port | Container `8765` → Host `8765` |
+| Port | Container `8764` → Host `8764` (optional, redirects to `8765`) |
+| Path | Container `/config` → Host `/mnt/user/appdata/whitelister` |
 
-Port 8764 is a plain HTTP convenience port that redirects to HTTPS. Port 8765 is the main HTTPS port (self-signed cert — your browser will show a security warning on first visit; click through to accept it).
+Open the dashboard at: `https://YOUR-SERVER-IP:8765`
 
-### 3. Configure AMP
+The container generates a self-signed certificate on first boot, so your browser will show a warning. Click through to accept it.
 
-Open `https://<Unraid-IP>:8765` in your browser. Go to **Settings → AMP Connection**, click **Load**, then click **Use** next to your Minecraft instance. Click **Save**.
+The dashboard has no login. Keep it on your home network or behind a reverse proxy with authentication. Do not expose these ports directly to the internet.
 
-### 4. Connect Twitch
+### Docker Compose
 
-**In the Twitch developer console** ([dev.twitch.tv/console/apps](https://dev.twitch.tv/console/apps)), open your app and add this OAuth Redirect URL:
-
+```bash
+git clone https://github.com/Sweevee1/Whitelister.git
+cd Whitelister
+docker compose up -d --build
 ```
-https://<Unraid-IP>:8765/twitch/callback
-```
 
-**In the dashboard**, go to **Settings → Twitch Integration**. Enter your Client ID, Client Secret, and Twitch channel name. Leave the Redirect URI field blank (auto-detected). Click **Connect Twitch**, log in, and authorise. The dashboard will show the connection status once the EventSub WebSocket is established.
+Data is stored in `/mnt/user/appdata/whitelister`. Edit the volume in `docker-compose.yml` if your path differs.
 
-Twitch tokens are saved automatically to `config.yaml` — you don't need to reconnect after a container restart.
+## Connect AMP and Twitch
+
+1. Open **Settings → AMP Connection** and enter your **Panel URL**, username and password.
+2. Click **Load**, then click **Use** next to your Minecraft instance.
+3. Open **Settings → Twitch Integration** and enter your Client ID, Client Secret and channel name. Leave **OAuth Redirect URL** as pre-filled. It must match the URL you registered with Twitch, so open the dashboard using that same address.
+4. Click **Authorize with Twitch**, log in and approve.
+5. Click **Save Settings**.
+
+The header shows a status icon for each connection. Twitch tokens are saved automatically, so you do not need to reconnect after a restart.
+
+## Add a Reward
+
+1. Create a channel points reward on Twitch that asks the viewer for text, for example "Enter your Minecraft username".
+2. Open **Settings → Channel Point Rewards** and click **Load Rewards**.
+3. Pick your reward and click **Add**. The new row defaults to `survival`. You can change it to `creative`, `adventure` or `spectator`.
+4. Click **Save Settings**.
+
+Each reward can grant a different gamemode. The gamemode applies when the player joins the server.
+
+Use the **Players** tab to add or remove people by hand. **Permanently Whitelisted** lists names on your Minecraft whitelist that Whitelister does not track, such as ones you added through the console.
+
+## Settings
+
+Whitelister saves settings to `/config/config.yaml`. Restart the container after changing anything marked below. Everything else applies on save.
+
+| Setting | Default | Restart? |
+| --- | --- | --- |
+| Whitelist Duration | 2 hours | Yes |
+| Expiry Check Interval | 60 seconds | Yes |
+| Secret Token | empty | Yes |
+| Log Level, Log File | `INFO`, none | Yes |
+
+If you set a **Secret Token**, `POST /whitelist` requires `Authorization: Bearer <token>`.
 
 ## API
 
-| Method | Path | Purpose |
-|--------|------|---------|
-| GET | `/` | Web dashboard |
-| GET | `/health` | Liveness check |
-| POST | `/whitelist` | Add player; optional `duration_seconds` body field |
-| DELETE | `/whitelist/<username>` | Remove player |
-| GET | `/settings` | Get current config (minus tokens) |
-| POST | `/settings` | Save config |
-| GET | `/amp/status` | Test AMP connectivity |
-| POST | `/twitch/auth` | Save Twitch credentials + return OAuth URL |
-| GET | `/twitch/callback` | OAuth callback |
-| GET | `/twitch/status` | EventSub connection status |
-| GET | `/twitch/rewards` | List channel point rewards |
-| POST | `/twitch/disconnect` | Clear tokens + stop client |
+Add a player. `duration_seconds` is optional (minimum 60). Usernames are 3-16 letters, numbers or underscores.
 
-`POST /whitelist` body: `{"username": "Steve"}` — optionally include `"duration_seconds": 3600` to override the config default for that entry. If `secret_token` is set in config, include `Authorization: Bearer <token>`.
+```bash
+curl -k -X POST https://YOUR-SERVER-IP:8765/whitelist \
+  -H "Authorization: Bearer YOUR-TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"username": "Steve", "duration_seconds": 3600}'
+```
+
+`-k` skips the check for the self-signed certificate. Leave the `Authorization` header out if you have no Secret Token.
+
+`DELETE /whitelist/<username>` removes a player and `GET /whitelist` lists active players. Neither checks the Secret Token. `GET /health` is a liveness check.
 
 ## Development
 
+Requires Python 3.
+
 ```powershell
-# Windows (PowerShell)
+python -m venv venv
+venv\Scripts\pip install -r requirements.txt
 $env:CONFIG_PATH="config.dev.yaml"
 venv\Scripts\flask --app "whitelister.app:create_app()" run --port 8765
 ```
 
-The dev server runs plain HTTP. To test expiry quickly, set `whitelist_duration_seconds: 10` and `expiry_check_interval_seconds: 5` in the dev config.
+The dev server runs plain HTTP. To test expiry quickly, set `whitelist_duration_seconds: 10` and `expiry_check_interval_seconds: 5` in `config.dev.yaml`.
