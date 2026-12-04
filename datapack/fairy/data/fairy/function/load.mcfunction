@@ -4,21 +4,13 @@
 #  Config values are only written when missing, so values you change at runtime
 #  (with /scoreboard or /data) survive /reload. Run `function fairy:config/reset`
 #  to go back to these defaults, and `function fairy:config/apply` after changing
-#  any flight value so online fairies pick it up.
+#  flight_speed so online fairies pick it up.
 # ============================================================================
 
 # --- internal objectives ----------------------------------------------------
 scoreboard objectives add fairy_id dummy
 scoreboard objectives add fairy_tmp dummy
 scoreboard objectives add fairy_cfg dummy
-scoreboard objectives add fairy_fly dummy
-scoreboard objectives add fairy_v dummy
-scoreboard objectives add fairy_g dummy
-scoreboard objectives add fairy_boost dummy
-scoreboard objectives add fairy_steady dummy
-scoreboard objectives add fairy_y4 dummy
-scoreboard objectives add fairy_air dummy
-scoreboard objectives add fairy_ay dummy
 scoreboard objectives add fairy_timer dummy
 scoreboard objectives add fairy_msg dummy
 scoreboard objectives add fairy_deaths deathCount
@@ -61,31 +53,31 @@ team modify fairy_bodies nametagVisibility always
 scoreboard players set #20 fairy_cfg 20
 scoreboard players set #-1 fairy_cfg -1
 scoreboard players set #5 fairy_cfg 5
-scoreboard players set #4 fairy_cfg 4
-scoreboard players set #50 fairy_cfg 50
-scoreboard players set #6 fairy_cfg 6
-scoreboard players set #10 fairy_cfg 10
-scoreboard players set #10000 fairy_cfg 10000
 
 # ============================================================================
 #  CONFIG  (edit here, or change live and run fairy:config/apply)
 # ============================================================================
-# Flight (storage fairy:config). Vertical movement copies creative flight
-# exactly (speed moves 40% of the way to the target each tick).
-#   vertical_speed  blocks/second up (SPACE) and down (SHIFT), 1 to 8.
-#                   7.5 = creative (default), 4.3 = walking.
-#   air_drag        0.3 to 2 (1.0 = vanilla). Sets horizontal top speed. The push
-#                   a non-creative player gets in the air is fixed at 0.02/tick
-#                   (creative gets 0.05), so a higher top speed means a longer
-#                   glide when you let go:
-#                     0.4 -> 10.9 b/s (14 sprinting) = creative, stops in ~1.4 s
-#                     0.6 ->  6.9 b/s (9 sprinting),            stops in ~0.9 s
-#                     1.0 ->  4.0 b/s (5.3 sprinting),          stops in ~0.5 s
-# (Older versions of this pack used these; remove them.)
+# Flight comes from the Survival Fly server mod (double-tap SPACE, like creative).
+#   flight_speed  percentage, 1 to 100. 25 = creative flying speed (10.9 b/s);
+#                 10 is about walking speed. Apply with fairy:config/apply.
+execute unless data storage fairy:config flight_speed run data modify storage fairy:config flight_speed set value 25
+# (Older versions of this pack simulated flight; remove their settings.)
 data remove storage fairy:config rise_gravity
 data remove storage fairy:config sink_gravity
-execute unless data storage fairy:config vertical_speed run data modify storage fairy:config vertical_speed set value 7.5d
-execute unless data storage fairy:config air_drag run data modify storage fairy:config air_drag set value 0.4d
+data remove storage fairy:config vertical_speed
+data remove storage fairy:config air_drag
+data remove storage fairy:config derived
+scoreboard objectives remove fairy_fly
+scoreboard objectives remove fairy_settle
+scoreboard objectives remove fairy_y
+scoreboard objectives remove fairy_py
+scoreboard objectives remove fairy_v
+scoreboard objectives remove fairy_g
+scoreboard objectives remove fairy_boost
+scoreboard objectives remove fairy_steady
+scoreboard objectives remove fairy_y4
+scoreboard objectives remove fairy_air
+scoreboard objectives remove fairy_ay
 
 # Power cooldowns per fairy, in SECONDS.
 execute unless score #cd_heal fairy_cfg = #cd_heal fairy_cfg run scoreboard players set #cd_heal fairy_cfg 60
@@ -107,5 +99,3 @@ execute unless score #ping_secs fairy_cfg = #ping_secs fairy_cfg run scoreboard 
 # Ambient sparkle trail interval in ticks (0 = off).
 execute unless score #trail_ticks fairy_cfg = #trail_ticks fairy_cfg run scoreboard players set #trail_ticks fairy_cfg 10
 
-# Derive the attribute-modifier values from the config above.
-function fairy:config/derive

@@ -1,6 +1,5 @@
 # Forget all runtime config changes and restore the defaults from fairy:load.
-data remove storage fairy:config vertical_speed
-data remove storage fairy:config air_drag
+data remove storage fairy:config flight_speed
 scoreboard players reset #cd_heal fairy_cfg
 scoreboard players reset #cd_speed fairy_cfg
 scoreboard players reset #cd_haste fairy_cfg

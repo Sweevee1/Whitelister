@@ -12,6 +12,7 @@ scoreboard players set @s fairy_deaths 0
 
 function fairy:player/effects
 function fairy:player/attributes
+function fairy:flight/enable
 team join fairies @s
 function fairy:filler/fill
 function fairy:player/enable_triggers

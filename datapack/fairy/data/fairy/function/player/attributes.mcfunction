@@ -6,12 +6,7 @@ attribute @s minecraft:block_interaction_range modifier remove fairy:no_block_re
 attribute @s minecraft:block_interaction_range modifier add fairy:no_block_reach -1 add_multiplied_total
 attribute @s minecraft:entity_interaction_range modifier remove fairy:no_entity_reach
 attribute @s minecraft:entity_interaction_range modifier add fairy:no_entity_reach -1 add_multiplied_total
-function fairy:player/air_drag with storage fairy:config derived
-# No vanilla jump: SPACE on the ground lifts off smoothly instead.
+# Older versions of this pack simulated flight with these; make sure they're gone.
+attribute @s minecraft:gravity modifier remove fairy:gravity
+attribute @s minecraft:air_drag_modifier modifier remove fairy:air_drag
 attribute @s minecraft:jump_strength modifier remove fairy:no_jump
-attribute @s minecraft:jump_strength modifier add fairy:no_jump -1 add_multiplied_total
-# Gravity: forget the current state so the next tick re-applies it.
-scoreboard players set @s fairy_fly -1
-scoreboard players set @s fairy_boost 0
-scoreboard players set @s fairy_steady 0
-execute unless score @s fairy_v = @s fairy_v run scoreboard players set @s fairy_v 0

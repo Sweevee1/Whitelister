@@ -9,6 +9,9 @@ execute unless entity @s[type=player] run return fail
 # Effects: only clear them if this player really was a fairy, so a normal
 # player's own potion effects are never touched.
 execute if entity @s[tag=fairy] run function fairy:player/clear_effects
+# Flight off (Survival Fly mod). Only for real fairies, so it never touches the
+# streamer or anyone else's own flight.
+execute if entity @s[tag=fairy] run function fairy:flight/disable
 
 tag @s remove fairy
 
@@ -33,12 +36,4 @@ scoreboard players reset @s fairy_nightvision
 scoreboard players reset @s fairy_light
 scoreboard players reset @s fairy_ping
 scoreboard players reset @s fairy_sparkle
-scoreboard players reset @s fairy_fly
-scoreboard players reset @s fairy_v
-scoreboard players reset @s fairy_g
-scoreboard players reset @s fairy_boost
-scoreboard players reset @s fairy_steady
-scoreboard players reset @s fairy_y4
-scoreboard players reset @s fairy_air
-scoreboard players reset @s fairy_ay
 scoreboard players reset @s fairy_tmp

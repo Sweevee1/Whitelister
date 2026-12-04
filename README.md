@@ -68,7 +68,7 @@ Use the **Players** tab to add or remove people by hand, optionally with a role.
 
 ## Fairy role
 
-An optional extra role for viewers. A **fairy** joins in adventure mode and looks like a flying allay: their own model is invisible and an allay carrying their name follows them. They fly with SPACE/SHIFT, can't break, place, open or pick up anything, and can send you buffs, temporary lights and pings with `/trigger` commands. Everything runs on a vanilla data pack, so there are no mods, plugins or resource packs, and viewers use a normal client.
+An optional extra role for viewers. A **fairy** joins in adventure mode and looks like a flying allay: their own model is invisible and an allay carrying their name follows them. They fly like in creative, can't break, place, open or pick up anything, and can send you buffs, temporary lights and pings with `/trigger` commands. It runs on a data pack plus one server-side mod for flight ([Survival Fly](https://modrinth.com/mod/survival-fly)); viewers use a normal vanilla client with no mods or resource packs. Install steps, including how to lock the mod down so only fairies can fly, are in `datapack/fairy/README.md`.
 
 **Install the data pack**
 
