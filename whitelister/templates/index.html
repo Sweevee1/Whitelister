@@ -292,6 +292,18 @@
         }
         .btn-show-pass:hover { color: var(--text); }
 
+        /* ── Roles / fairy ── */
+        .add-role { width: auto !important; flex: 0 0 auto; min-width: 120px; }
+        .role-badge {
+            display: inline-block; font-size: 0.7rem; font-weight: 600;
+            padding: 0.05rem 0.45rem; border-radius: 999px; margin-left: 0.4rem;
+            vertical-align: middle; text-transform: capitalize;
+            background: var(--surface-alt); color: var(--text-muted); border: 1px solid var(--border);
+        }
+        .role-badge.role-fairy { background: var(--twitch-dim); color: var(--twitch); border-color: var(--twitch); }
+        .check-row { display: flex; align-items: center; gap: 0.5rem; font-size: 0.875rem; cursor: pointer; }
+        .check-row input { width: auto; accent-color: var(--twitch); }
+
         .readonly-field {
             padding: 0.6rem 0.8rem; background: var(--bg);
             border: 1px solid var(--border); border-radius: var(--radius);
@@ -389,6 +401,14 @@
                         <span class="input-suffix">m</span>
                     </div>
                 </div>
+                <select id="addRole" class="add-role" title="Role (gamemode applied on join)">
+                    <option value="">No role</option>
+                    <option value="survival">Survival</option>
+                    <option value="creative">Creative</option>
+                    <option value="adventure">Adventure</option>
+                    <option value="spectator">Spectator</option>
+                    {% if config.fairy.enabled %}<option value="fairy">✦ Fairy</option>{% endif %}
+                </select>
                 <button type="submit" class="btn btn-primary" id="addBtn">Add</button>
             </form>
 
@@ -402,7 +422,7 @@
                     {% for p in players %}
                     <div class="player-card" id="card-{{ p.username }}">
                         <div class="player-info">
-                            <div class="player-name">{{ p.username }}</div>
+                            <div class="player-name">{{ p.username }}{% if p.role %}<span class="role-badge role-{{ p.role }}">{{ '✦ fairy' if p.role == 'fairy' else p.role }}</span>{% endif %}</div>
                             <div class="player-meta">
                                 <span class="countdown" data-expires="{{ p.expires_at }}"></span>
                                 <span class="sep">·</span>
@@ -645,6 +665,40 @@
                     </div>
                 </div>
 
+                <!-- Fairy role (optional) -->
+                <div class="settings-section">
+                    <div class="settings-section-title">
+                        <div style="display:flex;align-items:center;gap:0.4rem">
+                        <span class="section-icon" style="color:var(--twitch)">✦</span>
+                        <span>Fairy role</span>
+                        </div>
+                    </div>
+                    <div class="settings-body">
+                        <div class="field-hint" style="margin-top:0">
+                            Viewers can redeem a reward to join as a <strong>fairy</strong>: an adventure-mode
+                            player who looks like a flying allay, can't change the world, and can send you
+                            buffs, lights and pings. Needs the vanilla <code>fairy</code> datapack in your world's
+                            <code>datapacks</code> folder &mdash; download <code>fairy.zip</code> from the
+                            <a href="https://github.com/Sweevee1/Whitelister/releases" target="_blank" rel="noopener">releases page</a>
+                            (source in <code>datapack/fairy</code>). No mods or resource packs needed.
+                        </div>
+                        <label class="check-row">
+                            <input type="checkbox" id="s-fairy-enabled" {{ 'checked' if config.fairy.enabled else '' }}>
+                            Enable the fairy role
+                        </label>
+                        <label class="check-row">
+                            <input type="checkbox" id="s-fairy-kick" {{ 'checked' if config.fairy.kick_on_expiry else '' }}>
+                            Kick fairies when their time is up
+                        </label>
+                        <div class="field">
+                            <label for="s-fairy-message">Expiry message</label>
+                            <input type="text" id="s-fairy-message" maxlength="200" autocomplete="off"
+                                   value="{{ config.fairy.expiry_message }}">
+                            <div class="field-hint">Shown as the kick reason when a fairy's time runs out.</div>
+                        </div>
+                    </div>
+                </div>
+
                 <!-- Logging -->
                 <div class="settings-section">
                     <div class="settings-section-title">
@@ -702,6 +756,14 @@
         const SECRET_TOKEN  = {{ secret_token | tojson }};
         const TWITCH_STATUS = {{ twitch_status | tojson }};
         const GAMEMODES     = ['survival', 'creative', 'adventure', 'spectator'];
+        let   fairyEnabled  = {{ config.fairy.enabled | tojson }};
+        // Roles a reward can grant: the gamemodes, plus "fairy" when that feature is on.
+        function rewardRoles() { return fairyEnabled ? [...GAMEMODES, 'fairy'] : GAMEMODES; }
+        function roleBadge(role) {
+            if (!role) return '';
+            const label = role === 'fairy' ? '✦ fairy' : role;
+            return `<span class="role-badge role-${escapeHtml(role)}">${escapeHtml(label)}</span>`;
+        }
         let configuredRewards = {{ (config.twitch.rewards if config.twitch is defined else []) | tojson }};
 
         // ── Utilities ────────────────────────────────────────────────────────
@@ -773,7 +835,7 @@
             list.innerHTML = players.map(p => `
                 <div class="player-card" id="card-${escapeHtml(p.username)}">
                     <div class="player-info">
-                        <div class="player-name">${escapeHtml(p.username)}</div>
+                        <div class="player-name">${escapeHtml(p.username)}${roleBadge(p.role)}</div>
                         <div class="player-meta">
                             <span class="countdown" data-expires="${p.expires_at}"></span>
                             <span class="sep">·</span>
@@ -982,15 +1044,18 @@
             const minutes = parseInt(document.getElementById('addMinutes').value) || 0;
             const durationSeconds = (hours * 3600) + (minutes * 60);
             if (durationSeconds < 60) { showToast('Duration must be at least 1 minute', 'error'); return; }
+            const role = document.getElementById('addRole').value;
+            const body = { username, duration_seconds: durationSeconds };
+            if (role) body.role = role;
             btn.disabled = true; btn.textContent = 'Adding…';
             try {
                 const res  = await fetch('/whitelist', {
                     method: 'POST', headers: authHeaders(),
-                    body: JSON.stringify({ username, duration_seconds: durationSeconds }),
+                    body: JSON.stringify(body),
                 });
                 const data = await res.json();
                 if (res.ok) {
-                    showToast(`${username} whitelisted`);
+                    showToast(role ? `${username} whitelisted as ${role}` : `${username} whitelisted`);
                     input.value = '';
                     await refreshPlayers();
                 } else {
@@ -1032,10 +1097,13 @@
                 label.textContent = r.title || r.reward_id;
                 const select = document.createElement('select');
                 select.style.cssText = 'width:auto;flex:0 0 150px';
-                GAMEMODES.forEach(mode => {
+                const roles = rewardRoles().slice();
+                if (r.gamemode && !roles.includes(r.gamemode)) roles.push(r.gamemode);
+                roles.forEach(mode => {
                     const opt = document.createElement('option');
                     opt.value = mode;
-                    opt.textContent = mode.charAt(0).toUpperCase() + mode.slice(1);
+                    opt.textContent = mode === 'fairy' ? '✦ Fairy'
+                        : mode.charAt(0).toUpperCase() + mode.slice(1);
                     if (mode === r.gamemode) opt.selected = true;
                     select.appendChild(opt);
                 });
@@ -1055,6 +1123,10 @@
             });
         }
         renderRewardRows();
+        document.getElementById('s-fairy-enabled').addEventListener('change', e => {
+            fairyEnabled = e.target.checked;
+            renderRewardRows();
+        });
 
         let fetchedRewards = [];
         function renderRewardPicker() {
@@ -1202,6 +1274,11 @@
                                    })),
                     redirect_uri:  document.getElementById('s-twitch-redirect').value.trim(),
                 },
+                fairy: {
+                    enabled:        document.getElementById('s-fairy-enabled').checked,
+                    kick_on_expiry: document.getElementById('s-fairy-kick').checked,
+                    expiry_message: document.getElementById('s-fairy-message').value.trim(),
+                },
             };
             try {
                 const res  = await fetch('/settings', {
@@ -1209,7 +1286,13 @@
                     body: JSON.stringify(payload),
                 });
                 const data = await res.json();
-                if (res.ok) { showToast('Settings saved'); checkAmpStatus(); }
+                if (res.ok) {
+                    showToast('Settings saved'); checkAmpStatus();
+                    // Fairy on/off changes the add-player role list.
+                    if (payload.fairy.enabled !== {{ config.fairy.enabled | tojson }}) {
+                        setTimeout(() => location.reload(), 700);
+                    }
+                }
                 else { showToast(data.message || 'Save failed', 'error'); }
             } catch { showToast('Network error', 'error'); }
             finally { btn.disabled = false; btn.textContent = 'Save Settings'; }
