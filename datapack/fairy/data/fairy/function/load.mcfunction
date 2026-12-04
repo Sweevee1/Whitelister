@@ -12,9 +12,13 @@ scoreboard objectives add fairy_id dummy
 scoreboard objectives add fairy_tmp dummy
 scoreboard objectives add fairy_cfg dummy
 scoreboard objectives add fairy_fly dummy
-scoreboard objectives add fairy_settle dummy
-scoreboard objectives add fairy_y dummy
-scoreboard objectives add fairy_py dummy
+scoreboard objectives add fairy_v dummy
+scoreboard objectives add fairy_g dummy
+scoreboard objectives add fairy_boost dummy
+scoreboard objectives add fairy_steady dummy
+scoreboard objectives add fairy_y4 dummy
+scoreboard objectives add fairy_air dummy
+scoreboard objectives add fairy_ay dummy
 scoreboard objectives add fairy_timer dummy
 scoreboard objectives add fairy_msg dummy
 scoreboard objectives add fairy_deaths deathCount
@@ -57,30 +61,26 @@ team modify fairy_bodies nametagVisibility always
 scoreboard players set #20 fairy_cfg 20
 scoreboard players set #-1 fairy_cfg -1
 scoreboard players set #5 fairy_cfg 5
+scoreboard players set #4 fairy_cfg 4
+scoreboard players set #50 fairy_cfg 50
+scoreboard players set #10000 fairy_cfg 10000
 
 # ============================================================================
 #  CONFIG  (edit here, or change live and run fairy:config/apply)
 # ============================================================================
-# Flight (storage fairy:config). Gravity is blocks/tick^2; vanilla is 0.08.
-# Vertical top speed is about  |gravity| * 20 * (1 - 0.02*air_drag) / (0.02*air_drag)
-# blocks/second: with air_drag 0.85 that is |gravity| * 1156 (0.0035 -> ~4 b/s).
-#   rise_gravity  negative = float up while holding SPACE
-#   sink_gravity  positive = drift down while holding SHIFT
-#   IMPORTANT: |gravity| must be at least 0.0031. Vanilla zeroes any velocity
-#   below 0.003 blocks/tick every tick, so weaker gravity can't start you moving
-#   from a standstill. fairy:config/derive enforces this minimum.
-#   air_drag      1.0 = vanilla air drag. Lower = faster horizontal flying but more
-#                 coasting (0.85 is about 4.8 b/s, 6.3 b/s sprinting; 1.0 is 4 / 5.3).
-execute unless data storage fairy:config rise_gravity run data modify storage fairy:config rise_gravity set value -0.0035d
-execute unless data storage fairy:config sink_gravity run data modify storage fairy:config sink_gravity set value 0.0035d
-execute unless data storage fairy:config air_drag run data modify storage fairy:config air_drag set value 0.85d
-
-# Hover settling: when you let go of SPACE/SHIFT, gravity briefly pushes against
-# your leftover vertical speed so you stop quickly instead of drifting.
-#   #settle_gain   strength in percent (20 is stable; higher can wobble)
-#   #settle_ticks  maximum ticks to spend settling
-execute unless score #settle_gain fairy_cfg = #settle_gain fairy_cfg run scoreboard players set #settle_gain fairy_cfg 20
-execute unless score #settle_ticks fairy_cfg = #settle_ticks fairy_cfg run scoreboard players set #settle_ticks fairy_cfg 30
+# Flight (storage fairy:config). Feels like creative flight at walking speed:
+# pressing or releasing SPACE/SHIFT reaches the new vertical speed in 3 ticks.
+#   vertical_speed  blocks/second up (SPACE) and down (SHIFT). 1 to 10.
+#                   4.0 is about walking speed (walking is 4.3).
+#   air_drag        1.0 = vanilla air drag, 0.5 to 2. Horizontal flying speed is
+#                   about 4.0 b/s (5.3 sprinting) at 1.0, which matches walking.
+#                   Lower = faster but more coasting.
+# (Older versions of this pack used these; remove them.)
+data remove storage fairy:config rise_gravity
+data remove storage fairy:config sink_gravity
+data remove storage fairy:config derived
+execute unless data storage fairy:config vertical_speed run data modify storage fairy:config vertical_speed set value 4.0d
+execute unless data storage fairy:config air_drag run data modify storage fairy:config air_drag set value 1.0d
 
 # Power cooldowns per fairy, in SECONDS.
 execute unless score #cd_heal fairy_cfg = #cd_heal fairy_cfg run scoreboard players set #cd_heal fairy_cfg 60

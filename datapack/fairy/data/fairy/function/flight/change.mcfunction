@@ -1,8 +1,19 @@
+# Input changed: boost to the new target speed over exactly 3 ticks, then hold.
 scoreboard players operation @s fairy_fly = #new fairy_tmp
-scoreboard players set @s fairy_settle 0
-execute if score @s fairy_fly matches 1 run return run function fairy:flight/rise with storage fairy:config derived
-execute if score @s fairy_fly matches 2 run return run function fairy:flight/sink with storage fairy:config derived
-# Hover: zero gravity, then settle any leftover vertical speed.
-function fairy:flight/hover with storage fairy:config derived
-execute store result score @s fairy_py run data get entity @s Pos[1] 10000
-scoreboard players operation @s fairy_settle = #settle_ticks fairy_cfg
+scoreboard players set @s fairy_steady 0
+scoreboard players set #T fairy_tmp 0
+execute if score #new fairy_tmp matches 1 run scoreboard players operation #T fairy_tmp = #T fairy_cfg
+execute if score #new fairy_tmp matches 2 run scoreboard players operation #T fairy_tmp -= #T fairy_cfg
+# After 3 ticks of gravity g: v3 = F^3 v - g (F + F^2 + F^3)
+#   ->  g = (F^3 v - T) / S
+scoreboard players operation #g fairy_tmp = @s fairy_v
+scoreboard players operation #g fairy_tmp *= #F3 fairy_cfg
+scoreboard players operation #g fairy_tmp /= #10000 fairy_cfg
+scoreboard players operation #g fairy_tmp -= #T fairy_tmp
+scoreboard players operation #g fairy_tmp *= #10000 fairy_cfg
+scoreboard players operation #g fairy_tmp /= #S fairy_cfg
+scoreboard players set @s fairy_boost 3
+# Positive gravity re-arms vanilla's "floating too long" kick with the air time
+# counted so far, so reset that first.
+execute if score #g fairy_tmp matches 1.. if score @s fairy_air matches 40.. run function fairy:flight/reset_float
+function fairy:flight/set_g

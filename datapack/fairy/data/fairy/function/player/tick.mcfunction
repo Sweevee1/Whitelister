@@ -8,9 +8,9 @@ execute if score @s fairy_deaths matches 1.. run function fairy:player/respawned
 # Milk etc. removed our effects -> put them back.
 execute unless predicate fairy:has_effects run function fairy:player/effects
 
-# Flight (settle first so a fresh hover is measured from the next tick).
-execute if score @s fairy_settle matches 1.. run function fairy:flight/settle
+# Flight.
 function fairy:flight/update
+function fairy:flight/air
 
 # Body follows; summoned again if it is missing.
 function fairy:body/follow

@@ -6,7 +6,7 @@ no mods, plugins or resource packs, and viewers join with a normal vanilla clien
 A fairy is an **adventure-mode** player who:
 
 - looks like an **allay** to everyone else. Their own model is invisible and an allay with their name follows them.
-- **flies** with real collision. Hold SPACE to rise, SHIFT to sink, and let go to hover.
+- **flies** like in creative, at walking speed and with real collision. Hold SPACE to rise, SHIFT to sink, and let go to hover.
 - **can't change the world**. They can't break, place, open, press, hit or pick up anything.
 - has **powers** they can use on the streamer, each with a cooldown.
 
@@ -41,7 +41,9 @@ who were never fairies. Neither function changes the gamemode. Whitelister sets
 | neither / both | Hover in place |
 | WASD | Fly around. Sprinting is faster. |
 
-There is no fall damage.
+Rising, sinking and stopping take about 0.15 seconds, like creative flight.
+The top speed is about walking speed in every direction. In water you swim
+normally. There is no fall damage, and SPACE doesn't jump.
 
 ## Powers
 
@@ -70,10 +72,9 @@ They are only written when missing, so you can change them live and they survive
 `/reload`.
 
 ```mcfunction
-# Flight (blocks/tick^2 gravity; vanilla is 0.08). Then apply to online fairies:
-data modify storage fairy:config rise_gravity set value -0.0035d   # strength must be >= 0.0031
-data modify storage fairy:config sink_gravity set value 0.0035d
-data modify storage fairy:config air_drag set value 0.85d   # 1.0 = vanilla
+# Flight. Then apply to online fairies:
+data modify storage fairy:config vertical_speed set value 4.0d   # blocks/s up and down, 1 to 10
+data modify storage fairy:config air_drag set value 1.0d         # 1.0 = vanilla, 0.5 to 2
 function fairy:config/apply
 
 # Cooldowns and durations (seconds)
@@ -82,7 +83,6 @@ scoreboard players set #gcd fairy_cfg 15          # global cooldown on streamer 
 scoreboard players set #light_secs fairy_cfg 30
 scoreboard players set #ping_secs fairy_cfg 5
 scoreboard players set #trail_ticks fairy_cfg 10  # ambient sparkle every N ticks, 0 = off
-scoreboard players set #settle_gain fairy_cfg 20  # hover braking strength (%), 20 is stable
 
 # Back to the defaults
 function fairy:config/reset
@@ -90,10 +90,9 @@ function fairy:config/reset
 
 Speed rules of thumb:
 
-- Vertical top speed is about `|gravity| × 1156` blocks/s with `air_drag 0.85` (0.0035 is about 4 b/s).
-- Gravity weaker than 0.0031 does nothing: vanilla zeroes any velocity below 0.003 blocks/tick, so you'd never start moving. `fairy:config/derive` enforces this minimum.
-- Horizontal speed is about 4.8 b/s (6.3 sprinting) with `air_drag 0.85`, and about 4 b/s (5.3) with vanilla drag.
-- Lower `air_drag` flies faster but coasts longer.
+- `vertical_speed 4.0` is about walking speed (walking is 4.3 b/s).
+- Horizontal flying speed comes from vanilla air movement: about 4.0 b/s (5.3
+  sprinting) with `air_drag 1.0`. Lower `air_drag` flies faster but coasts longer.
 
 The allay body sits just behind the fairy's head (1.25 blocks up, 0.7 back, following
 yaw only). Anything behind the camera is never drawn in first person, so the fairy
@@ -104,15 +103,21 @@ shield offset in `move_shield.mcfunction`.
 ## How it works
 
 - **Flight:** each tick the pack reads the player's SPACE/SHIFT input with the
-  `minecraft:type_specific/player` `input` predicate. It swaps a `fairy:gravity`
-  modifier on the `minecraft:gravity` attribute (negative to rise, 0 to hover,
-  slightly positive to sink), but only when the input state changes. The client
-  simulates gravity itself, so movement is smooth and collision is real.
-  - When you let go, a short "settle" phase sets gravity against your leftover
-    vertical speed, measured from your position, so you stop in well under a
-    second instead of drifting.
-  - Vanilla's "kicked for floating" check is based on the gravity attribute
-    (zero or negative gravity is never kicked), so `allow-flight` is not needed.
+  `minecraft:type_specific/player` `input` predicate and sets a `fairy:gravity`
+  modifier on the `minecraft:gravity` attribute. The client simulates gravity
+  itself, so movement is smooth and collision is real.
+  - The server keeps a model of the fairy's vertical speed using the same physics
+    as the client. When the input changes it applies the exact gravity that reaches
+    the new speed in 3 ticks, then the gravity that holds that speed (0 to hover).
+    Ping only delays this; it can't make it overshoot. Every 4 ticks the model is
+    checked against the real position, so bumping a ceiling doesn't confuse it.
+  - Vanilla zeroes vertical speeds below 0.003 blocks/tick; the model does too.
+  - `jump_strength` is 0, so SPACE on the ground lifts off instead of jumping.
+  - In water or lava gravity is 0 and vanilla swimming takes over.
+  - Vanilla's "kicked for floating too long" counter keeps counting while you hover
+    or rise, and its limit is based on gravity. Before any positive (downward)
+    gravity after 2+ seconds in the air, the pack resets it with `tp @s ~ ~ ~`,
+    which keeps position, facing and velocity. `allow-flight` is not needed.
 - **Can't change the world:**
   - `block_interaction_range` and `entity_interaction_range` are set to 0 with modifiers.
   - Weakness 255 and adventure mode back this up.
@@ -124,7 +129,7 @@ shield offset in `move_shield.mcfunction`.
   - A `NoAI`, `Silent`, `Invulnerable`, persistent allay that carries the player's name and is teleported to them every tick.
   - An invisible `interaction` box around it catches other players' clicks, so nobody can hand the allay items.
   - Bodies whose owner is offline or no longer a fairy are removed once per second, including bodies that were left in a chunk that loads later.
-- **Everything has fixed IDs:** modifiers `fairy:gravity`, `fairy:no_fall`, `fairy:no_block_reach`, `fairy:no_entity_reach` and `fairy:air_drag`; tags `fairy`, `fairy_body`, `fairy_shield`, `fairy_light` and `fairy_ping`; teams `fairies` and `fairy_bodies`. `fairy:end` removes exactly what `fairy:start` added. It only clears the four effects from players who really were fairies.
+- **Everything has fixed IDs:** modifiers `fairy:gravity`, `fairy:no_jump`, `fairy:no_fall`, `fairy:no_block_reach`, `fairy:no_entity_reach` and `fairy:air_drag`; tags `fairy`, `fairy_body`, `fairy_shield`, `fairy_light` and `fairy_ping`; teams `fairies` and `fairy_bodies`. `fairy:end` removes exactly what `fairy:start` added. It only clears the four effects from players who really were fairies.
 
 ## Side effects (fairies are still real players)
 
@@ -146,13 +151,13 @@ data/fairy/function/
   load, tick, active, second        setup + the tick loop (cheap with no fairies online)
   start, end                        the public entry points
   config/                           derive, apply, reset
-  flight/                           input -> gravity, hover settling
+  flight/                           input -> gravity (speed model, boosts, kick guard)
   player/                           effects, attributes, verify, rejoin/respawn recovery, welcome
   body/                             allay body + click shield
   filler/                           fill empty slots, purge dropped fillers
   power/<name>/try|run              each power (add your own the same way)
   light/, ping/                     timers for the light block and ping marker
-data/fairy/predicate/               input/jump, input/sneak, has_effects
+data/fairy/predicate/               input/jump, input/sneak, has_effects, on_ground, in_fluid
 data/fairy/item_modifier/           owner_name (copies the player's name onto the allay)
 data/fairy/tags/block/              ray_passable (blocks the ping ray flies through)
 ```
