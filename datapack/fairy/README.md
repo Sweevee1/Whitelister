@@ -41,8 +41,10 @@ who were never fairies. Neither function changes the gamemode. Whitelister sets
 | neither / both | Hover in place |
 | WASD | Fly around. Sprinting is faster. |
 
-Rising, sinking and stopping take about 0.15 seconds, like creative flight
-(7.5 blocks/s up and down). Sideways you fly about 7 blocks/s, 9 sprinting.
+Up and down works exactly like creative flight: 7.5 blocks/s, reached (and
+stopped) in about a quarter of a second. Sideways you fly at creative's 10.9
+blocks/s (14 sprinting), but you glide for about a second after letting go,
+because a non-creative player's push in the air is weaker (see Tuning).
 In water you swim normally. There is no fall damage, and SPACE doesn't jump.
 
 ## Powers
@@ -73,8 +75,8 @@ They are only written when missing, so you can change them live and they survive
 
 ```mcfunction
 # Flight. Then apply to online fairies:
-data modify storage fairy:config vertical_speed set value 7.5d   # blocks/s up and down, 1 to 8
-data modify storage fairy:config air_drag set value 0.6d         # 1.0 = vanilla, 0.5 to 2
+data modify storage fairy:config vertical_speed set value 7.5d   # blocks/s up and down, 1 to 8 (7.5 = creative)
+data modify storage fairy:config air_drag set value 0.4d         # 0.3 to 2 (1.0 = vanilla), see below
 function fairy:config/apply
 
 # Cooldowns and durations (seconds)
@@ -90,11 +92,18 @@ function fairy:config/reset
 
 Speed rules of thumb:
 
-- `vertical_speed 7.5` is creative speed, 4.3 is walking.
-- Horizontal speed comes from vanilla air movement, whose push is fixed, so
-  `air_drag` is the only lever: 1.0 gives 4.0 b/s (5.3 sprinting) and stops in
-  ~0.5 s; 0.6 gives 6.9 (9.0) and stops in ~0.9 s; 0.5 gives 8.5 (11) and
-  stops in ~1.1 s.
+- Vertical movement copies creative flight: each tick the speed moves 40% of the
+  way to the target (creative's ±0.15 push then ×0.6). `vertical_speed 7.5` is
+  creative, 4.3 is walking.
+- Horizontal speed comes from vanilla air movement. A non-creative player's push
+  in the air is fixed at 0.02 blocks/tick (creative gets 0.05), so `air_drag` is
+  the only lever, and a higher top speed means a longer glide when you let go:
+
+  | `air_drag` | Speed (sprinting) | Stops in |
+  |---|---|---|
+  | 0.4 (default) | 10.9 b/s (14), creative's walking-fly speed | ~1.4 s |
+  | 0.6 | 6.9 b/s (9) | ~0.9 s |
+  | 1.0 (vanilla) | 4.0 b/s (5.3) | ~0.5 s |
 
 The allay body sits just behind the fairy's head (1.25 blocks up, 0.7 back, following
 yaw only). Anything behind the camera is never drawn in first person, so the fairy
@@ -109,16 +118,18 @@ shield offset in `move_shield.mcfunction`.
   modifier on the `minecraft:gravity` attribute. The client simulates gravity
   itself, so movement is smooth and collision is real.
   - The server keeps a model of the fairy's vertical speed using the same physics
-    as the client. When the input changes it applies the exact gravity that reaches
-    the new speed in 3 ticks, then the gravity that holds that speed (0 to hover).
-    Ping only delays this; it can't make it overshoot. Every 4 ticks the model is
-    checked against the real position, so bumping a ceiling doesn't confuse it.
+    as the client, and each tick sets the gravity that moves the client's next
+    speed 40% of the way to the target, like creative flight, then the gravity
+    that holds it (0 to hover). Ping only delays this.
+  - Every 4 ticks the model is compared with the real position. Ticks and packets
+    don't line up perfectly and ceilings stop you, so when the real speed is off
+    by more than 0.006 blocks/tick the model takes the real value and steers back.
   - Vanilla zeroes vertical speeds below 0.003 blocks/tick; the model does too.
   - `jump_strength` is 0, so SPACE on the ground lifts off instead of jumping.
   - In water or lava gravity is 0 and vanilla swimming takes over.
   - Vanilla's "kicked for floating too long" counter keeps counting while you hover
     or rise, and its limit is based on gravity. Before any positive (downward)
-    gravity after 0.75+ seconds in the air, the pack resets it with `tp @s ~ ~ ~`,
+    gravity after 0.6+ seconds in the air, the pack resets it with `tp @s ~ ~ ~`,
     which keeps position, facing and velocity. `allow-flight` is not needed.
 - **Can't change the world:**
   - `block_interaction_range` and `entity_interaction_range` are set to 0 with modifiers.

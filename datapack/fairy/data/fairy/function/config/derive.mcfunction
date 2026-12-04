@@ -9,9 +9,9 @@ execute store result score #T fairy_cfg run data get storage fairy:config vertic
 execute if score #T fairy_cfg matches ..4999 run scoreboard players set #T fairy_cfg 5000
 execute if score #T fairy_cfg matches 40001.. run scoreboard players set #T fairy_cfg 40000
 
-# Air drag 0.5..2 -> modifier (air_drag - 1, add_multiplied_base).
+# Air drag 0.3..2 -> modifier (air_drag - 1, add_multiplied_base).
 execute store result score #v fairy_tmp run data get storage fairy:config air_drag 10000
-execute if score #v fairy_tmp matches ..4999 run scoreboard players set #v fairy_tmp 5000
+execute if score #v fairy_tmp matches ..2999 run scoreboard players set #v fairy_tmp 3000
 execute if score #v fairy_tmp matches 20001.. run scoreboard players set #v fairy_tmp 20000
 scoreboard players operation #drag fairy_cfg = #v fairy_tmp
 scoreboard players remove #v fairy_tmp 10000
@@ -22,17 +22,6 @@ scoreboard players set #F fairy_cfg 10000
 scoreboard players operation #v fairy_tmp = #drag fairy_cfg
 scoreboard players operation #v fairy_tmp /= #50 fairy_cfg
 scoreboard players operation #F fairy_cfg -= #v fairy_tmp
-# F^2, F^3 and S = F + F^2 + F^3, for the exact 3-tick boost.
-scoreboard players operation #F2 fairy_cfg = #F fairy_cfg
-scoreboard players operation #F2 fairy_cfg *= #F fairy_cfg
-scoreboard players operation #F2 fairy_cfg /= #10000 fairy_cfg
-scoreboard players operation #F3 fairy_cfg = #F2 fairy_cfg
-scoreboard players operation #F3 fairy_cfg *= #F fairy_cfg
-scoreboard players operation #F3 fairy_cfg /= #10000 fairy_cfg
-scoreboard players operation #S fairy_cfg = #F fairy_cfg
-scoreboard players operation #S fairy_cfg += #F2 fairy_cfg
-scoreboard players operation #S fairy_cfg += #F3 fairy_cfg
-
 # Gravity that holds speed T: v = (v - g) * F  ->  g = T * (F - 1) / F.
 scoreboard players operation #hold_up fairy_cfg = #F fairy_cfg
 scoreboard players remove #hold_up fairy_cfg 10000

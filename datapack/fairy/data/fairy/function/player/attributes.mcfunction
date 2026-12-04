@@ -13,4 +13,5 @@ attribute @s minecraft:jump_strength modifier add fairy:no_jump -1 add_multiplie
 # Gravity: forget the current state so the next tick re-applies it.
 scoreboard players set @s fairy_fly -1
 scoreboard players set @s fairy_boost 0
+scoreboard players set @s fairy_steady 0
 execute unless score @s fairy_v = @s fairy_v run scoreboard players set @s fairy_v 0
