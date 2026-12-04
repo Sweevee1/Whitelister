@@ -19,6 +19,7 @@ attribute @s minecraft:gravity modifier remove fairy:gravity
 attribute @s minecraft:fall_damage_multiplier modifier remove fairy:no_fall
 attribute @s minecraft:block_interaction_range modifier remove fairy:no_block_reach
 attribute @s minecraft:entity_interaction_range modifier remove fairy:no_entity_reach
+attribute @s minecraft:knockback_resistance modifier remove fairy:no_knockback
 attribute @s minecraft:air_drag_modifier modifier remove fairy:air_drag
 attribute @s minecraft:jump_strength modifier remove fairy:no_jump
 

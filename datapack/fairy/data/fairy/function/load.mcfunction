@@ -15,6 +15,7 @@ scoreboard objectives add fairy_timer dummy
 scoreboard objectives add fairy_msg dummy
 scoreboard objectives add fairy_deaths deathCount
 scoreboard objectives add fairy_left minecraft.custom:minecraft.leave_game
+scoreboard objectives add fairy_rest minecraft.custom:minecraft.time_since_rest
 
 # --- per-fairy cooldowns (ticks) ----------------------------------------------
 scoreboard objectives add fairy_cd_heal dummy
@@ -35,11 +36,14 @@ scoreboard objectives add fairy_ping trigger
 scoreboard objectives add fairy_sparkle trigger
 
 # --- teams --------------------------------------------------------------------
-# Fairy players: hidden name tags (the allay body shows the name), no pushing,
-# and fairies don't see each other as see-through ghosts.
+# Fairy players (and hostile mobs calmed near them, see fairy:mob/calm);
+# fairies don't see each other as see-through ghosts.
 team add fairies
-team modify fairies nametagVisibility never
-team modify fairies collisionRule never
+# Calmed hostile mobs (fairy:mob/calm) join this team too, so: name tags stay
+# visible (invisible fairies' own tags are hidden by invisibility anyway), and
+# members only push each other (fairies never push the streamer).
+team modify fairies nametagVisibility always
+team modify fairies collisionRule pushOwnTeam
 team modify fairies seeFriendlyInvisibles false
 team modify fairies deathMessageVisibility always
 # Allay bodies: name visible (pink with a sparkle), never pushed.

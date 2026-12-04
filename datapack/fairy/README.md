@@ -128,19 +128,24 @@ shield offset in `move_shield.mcfunction`.
   - Every empty inventory slot (and the offhand) holds an invisible filler item, so there is no room to pick anything up.
   - Fillers have `item_model minecraft:air` (they render as nothing when held) and Curse of Vanishing.
   - Dropped fillers are deleted and refilled.
+- **Ignored by mobs:** vanilla mobs never target players on their own team, so
+  once a second hostile mobs (`#fairy:calmable`) within 24 blocks of a fairy join
+  the `fairies` team (tag `fairy_calm`) and leave it again when no fairy is within
+  32 blocks. Knockback resistance is 1, so stray arrows don't push fairies.
 - **Invisible and invulnerable:** infinite Invisibility, Resistance V (100%), Saturation and Weakness with hidden particles, plus fall damage ×0. These are re-applied automatically after milk or death.
 - **Body:**
   - A `NoAI`, `Silent`, `Invulnerable`, persistent allay that carries the player's name and is teleported to them every tick.
   - An invisible `interaction` box around it catches other players' clicks, so nobody can hand the allay items.
   - Bodies whose owner is offline or no longer a fairy are removed once per second, including bodies that were left in a chunk that loads later.
-- **Everything has fixed IDs:** modifiers `fairy:no_fall`, `fairy:no_block_reach` and `fairy:no_entity_reach`; tags `fairy`, `fairy_body`, `fairy_shield`, `fairy_light` and `fairy_ping`; teams `fairies` and `fairy_bodies`. `fairy:end` removes exactly what `fairy:start` added. It only clears the four effects from players who really were fairies.
+- **Everything has fixed IDs:** modifiers `fairy:no_fall`, `fairy:no_block_reach`, `fairy:no_entity_reach` and `fairy:no_knockback`; tags `fairy`, `fairy_body`, `fairy_shield`, `fairy_light`, `fairy_ping` and `fairy_calm`; teams `fairies` and `fairy_bodies`. `fairy:end` removes exactly what `fairy:start` added. It only clears the four effects from players who really were fairies.
 
 ## Side effects (fairies are still real players)
 
 | Effect | Mitigation |
 |---|---|
 | They keep chunks loaded and mobs spawn around them | None in vanilla. Keep the number of fairies reasonable. |
-| Hostile mobs may notice and follow them (no damage) | None needed. Mobs lose interest. |
+| Hostile mobs near a fairy (24 blocks) are put on the `fairies` team so they ignore fairies | They still attack everyone else. While calmed they don't push the streamer (team collision), and they go back to normal within a second once no fairy is within 32 blocks. Only mobs with no team are touched. |
+| Phantoms spawn for players who haven't slept | Fairies' "time since rest" is kept at 0, so they never cause phantoms. |
 | They count towards the sleep percentage | `/gamerule players_sleeping_percentage 0` lets the streamer skip the night alone (any one sleeper is enough) |
 | They can set off pressure plates, tripwires and sculk sensors | They fly, so they rarely touch the ground. Build with this in mind. |
 | They could trample farmland | Trampling isn't caused by fall *damage*, so `fall_damage_multiplier 0` doesn't stop it. Fairies usually hover; `/gamerule mob_griefing false` stops mob trampling only. Fence off important farms. |
@@ -158,10 +163,12 @@ data/fairy/function/
   flight/                           Survival Fly calls: enable, disable, speed, check
   player/                           effects, attributes, verify, rejoin/respawn recovery, welcome
   body/                             allay body + click shield
+  mob/                              calm / uncalm hostile mobs near fairies
   filler/                           fill empty slots, purge dropped fillers
   power/<name>/try|run              each power (add your own the same way)
   light/, ping/                     timers for the light block and ping marker
 data/fairy/predicate/               has_effects
 data/fairy/item_modifier/           owner_name (copies the player's name onto the allay)
 data/fairy/tags/block/              ray_passable (blocks the ping ray flies through)
+data/fairy/tags/entity_type/        calmable (hostile mobs that ignore fairies)
 ```
