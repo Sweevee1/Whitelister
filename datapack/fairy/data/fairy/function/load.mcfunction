@@ -68,19 +68,20 @@ scoreboard players set #10000 fairy_cfg 10000
 # ============================================================================
 #  CONFIG  (edit here, or change live and run fairy:config/apply)
 # ============================================================================
-# Flight (storage fairy:config). Feels like creative flight at walking speed:
-# pressing or releasing SPACE/SHIFT reaches the new vertical speed in 3 ticks.
-#   vertical_speed  blocks/second up (SPACE) and down (SHIFT). 1 to 10.
-#                   4.0 is about walking speed (walking is 4.3).
-#   air_drag        1.0 = vanilla air drag, 0.5 to 2. Horizontal flying speed is
-#                   about 4.0 b/s (5.3 sprinting) at 1.0, which matches walking.
-#                   Lower = faster but more coasting.
+# Flight (storage fairy:config). Feels like creative flight: pressing or
+# releasing SPACE/SHIFT reaches the new vertical speed in 3 ticks.
+#   vertical_speed  blocks/second up (SPACE) and down (SHIFT), 1 to 8.
+#                   7.5 = creative, 4.3 = walking.
+#   air_drag        0.5 to 2 (1.0 = vanilla). Sets horizontal top speed, because
+#                   the push the game gives you in the air is fixed:
+#                     1.0 -> 4.0 b/s (5.3 sprinting), stops in ~0.5 s
+#                     0.6 -> 6.9 b/s (9.0 sprinting), stops in ~0.9 s
+#                     0.5 -> 8.5 b/s (11 sprinting),  stops in ~1.1 s
 # (Older versions of this pack used these; remove them.)
 data remove storage fairy:config rise_gravity
 data remove storage fairy:config sink_gravity
-data remove storage fairy:config derived
-execute unless data storage fairy:config vertical_speed run data modify storage fairy:config vertical_speed set value 4.0d
-execute unless data storage fairy:config air_drag run data modify storage fairy:config air_drag set value 1.0d
+execute unless data storage fairy:config vertical_speed run data modify storage fairy:config vertical_speed set value 7.5d
+execute unless data storage fairy:config air_drag run data modify storage fairy:config air_drag set value 0.6d
 
 # Power cooldowns per fairy, in SECONDS.
 execute unless score #cd_heal fairy_cfg = #cd_heal fairy_cfg run scoreboard players set #cd_heal fairy_cfg 60

@@ -2,10 +2,12 @@
 # Speeds are in 1e-5 blocks/tick, gravities in 1e-5 blocks/tick^2,
 # friction factors in 1e-4.
 
-# Target vertical speed: blocks/second * 5000 (= /20 ticks * 1e5). 1..10 b/s.
+# Target vertical speed: blocks/second * 5000 (= /20 ticks * 1e5). 1..8 b/s.
+# (Above 8, reversing direction needs gravity strong enough that vanilla's
+# floating kick could fire within ~20 ticks; see flight/change.)
 execute store result score #T fairy_cfg run data get storage fairy:config vertical_speed 5000
 execute if score #T fairy_cfg matches ..4999 run scoreboard players set #T fairy_cfg 5000
-execute if score #T fairy_cfg matches 50001.. run scoreboard players set #T fairy_cfg 50000
+execute if score #T fairy_cfg matches 40001.. run scoreboard players set #T fairy_cfg 40000
 
 # Air drag 0.5..2 -> modifier (air_drag - 1, add_multiplied_base).
 execute store result score #v fairy_tmp run data get storage fairy:config air_drag 10000

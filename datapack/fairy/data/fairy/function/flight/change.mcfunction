@@ -13,7 +13,8 @@ scoreboard players operation #g fairy_tmp -= #T fairy_tmp
 scoreboard players operation #g fairy_tmp *= #10000 fairy_cfg
 scoreboard players operation #g fairy_tmp /= #S fairy_cfg
 scoreboard players set @s fairy_boost 3
-# Positive gravity re-arms vanilla's "floating too long" kick with the air time
-# counted so far, so reset that first.
-execute if score #g fairy_tmp matches 1.. if score @s fairy_air matches 40.. run function fairy:flight/reset_float
+# Positive gravity re-arms vanilla's "floating too long" kick (limit 80*0.08/g
+# ticks, ~23 for the strongest boost at 8 b/s) with the air time counted so far,
+# so reset that first.
+execute if score #g fairy_tmp matches 1.. if score @s fairy_air matches 15.. run function fairy:flight/reset_float
 function fairy:flight/set_g

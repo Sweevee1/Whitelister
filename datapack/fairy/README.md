@@ -6,7 +6,7 @@ no mods, plugins or resource packs, and viewers join with a normal vanilla clien
 A fairy is an **adventure-mode** player who:
 
 - looks like an **allay** to everyone else. Their own model is invisible and an allay with their name follows them.
-- **flies** like in creative, at walking speed and with real collision. Hold SPACE to rise, SHIFT to sink, and let go to hover.
+- **flies** like in creative, with real collision. Hold SPACE to rise, SHIFT to sink, and let go to hover.
 - **can't change the world**. They can't break, place, open, press, hit or pick up anything.
 - has **powers** they can use on the streamer, each with a cooldown.
 
@@ -41,9 +41,9 @@ who were never fairies. Neither function changes the gamemode. Whitelister sets
 | neither / both | Hover in place |
 | WASD | Fly around. Sprinting is faster. |
 
-Rising, sinking and stopping take about 0.15 seconds, like creative flight.
-The top speed is about walking speed in every direction. In water you swim
-normally. There is no fall damage, and SPACE doesn't jump.
+Rising, sinking and stopping take about 0.15 seconds, like creative flight
+(7.5 blocks/s up and down). Sideways you fly about 7 blocks/s, 9 sprinting.
+In water you swim normally. There is no fall damage, and SPACE doesn't jump.
 
 ## Powers
 
@@ -73,8 +73,8 @@ They are only written when missing, so you can change them live and they survive
 
 ```mcfunction
 # Flight. Then apply to online fairies:
-data modify storage fairy:config vertical_speed set value 4.0d   # blocks/s up and down, 1 to 10
-data modify storage fairy:config air_drag set value 1.0d         # 1.0 = vanilla, 0.5 to 2
+data modify storage fairy:config vertical_speed set value 7.5d   # blocks/s up and down, 1 to 8
+data modify storage fairy:config air_drag set value 0.6d         # 1.0 = vanilla, 0.5 to 2
 function fairy:config/apply
 
 # Cooldowns and durations (seconds)
@@ -90,9 +90,11 @@ function fairy:config/reset
 
 Speed rules of thumb:
 
-- `vertical_speed 4.0` is about walking speed (walking is 4.3 b/s).
-- Horizontal flying speed comes from vanilla air movement: about 4.0 b/s (5.3
-  sprinting) with `air_drag 1.0`. Lower `air_drag` flies faster but coasts longer.
+- `vertical_speed 7.5` is creative speed, 4.3 is walking.
+- Horizontal speed comes from vanilla air movement, whose push is fixed, so
+  `air_drag` is the only lever: 1.0 gives 4.0 b/s (5.3 sprinting) and stops in
+  ~0.5 s; 0.6 gives 6.9 (9.0) and stops in ~0.9 s; 0.5 gives 8.5 (11) and
+  stops in ~1.1 s.
 
 The allay body sits just behind the fairy's head (1.25 blocks up, 0.7 back, following
 yaw only). Anything behind the camera is never drawn in first person, so the fairy
@@ -116,7 +118,7 @@ shield offset in `move_shield.mcfunction`.
   - In water or lava gravity is 0 and vanilla swimming takes over.
   - Vanilla's "kicked for floating too long" counter keeps counting while you hover
     or rise, and its limit is based on gravity. Before any positive (downward)
-    gravity after 2+ seconds in the air, the pack resets it with `tp @s ~ ~ ~`,
+    gravity after 0.75+ seconds in the air, the pack resets it with `tp @s ~ ~ ~`,
     which keeps position, facing and velocity. `allow-flight` is not needed.
 - **Can't change the world:**
   - `block_interaction_range` and `entity_interaction_range` are set to 0 with modifiers.
