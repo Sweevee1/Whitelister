@@ -62,15 +62,18 @@ scoreboard players set #5 fairy_cfg 5
 #  CONFIG  (edit here, or change live and run fairy:config/apply)
 # ============================================================================
 # Flight (storage fairy:config). Gravity is blocks/tick^2; vanilla is 0.08.
-# Vertical top speed is about  |gravity| * 65.7 * 20  blocks/second with
-# air_drag 0.75 (about |gravity| * 49 * 20 with air_drag 1.0).
+# Vertical top speed is about  |gravity| * 20 * (1 - 0.02*air_drag) / (0.02*air_drag)
+# blocks/second: with air_drag 0.85 that is |gravity| * 1156 (0.0035 -> ~4 b/s).
 #   rise_gravity  negative = float up while holding SPACE
 #   sink_gravity  positive = drift down while holding SHIFT
-#   air_drag      1.0 = vanilla air drag. Lower = faster horizontal flying
-#                 (0.75 is about 5.5 b/s, 7.2 b/s sprinting) but more coasting.
-execute unless data storage fairy:config rise_gravity run data modify storage fairy:config rise_gravity set value -0.0027d
-execute unless data storage fairy:config sink_gravity run data modify storage fairy:config sink_gravity set value 0.0027d
-execute unless data storage fairy:config air_drag run data modify storage fairy:config air_drag set value 0.75d
+#   IMPORTANT: |gravity| must be at least 0.0031. Vanilla zeroes any velocity
+#   below 0.003 blocks/tick every tick, so weaker gravity can't start you moving
+#   from a standstill. fairy:config/derive enforces this minimum.
+#   air_drag      1.0 = vanilla air drag. Lower = faster horizontal flying but more
+#                 coasting (0.85 is about 4.8 b/s, 6.3 b/s sprinting; 1.0 is 4 / 5.3).
+execute unless data storage fairy:config rise_gravity run data modify storage fairy:config rise_gravity set value -0.0035d
+execute unless data storage fairy:config sink_gravity run data modify storage fairy:config sink_gravity set value 0.0035d
+execute unless data storage fairy:config air_drag run data modify storage fairy:config air_drag set value 0.85d
 
 # Hover settling: when you let go of SPACE/SHIFT, gravity briefly pushes against
 # your leftover vertical speed so you stop quickly instead of drifting.

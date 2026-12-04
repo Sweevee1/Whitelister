@@ -71,9 +71,9 @@ They are only written when missing, so you can change them live and they survive
 
 ```mcfunction
 # Flight (blocks/tick^2 gravity; vanilla is 0.08). Then apply to online fairies:
-data modify storage fairy:config rise_gravity set value -0.0027d
-data modify storage fairy:config sink_gravity set value 0.0027d
-data modify storage fairy:config air_drag set value 0.75d   # 1.0 = vanilla
+data modify storage fairy:config rise_gravity set value -0.0035d   # strength must be >= 0.0031
+data modify storage fairy:config sink_gravity set value 0.0035d
+data modify storage fairy:config air_drag set value 0.85d   # 1.0 = vanilla
 function fairy:config/apply
 
 # Cooldowns and durations (seconds)
@@ -90,13 +90,16 @@ function fairy:config/reset
 
 Speed rules of thumb:
 
-- Vertical top speed is about `|gravity| × 65.7 × 20` blocks/s with `air_drag 0.75`, or `× 49 × 20` with `1.0`.
-- Horizontal speed is about 5.5 b/s (7.2 sprinting) with `air_drag 0.75`, and about 4 b/s (5.3) with vanilla drag.
+- Vertical top speed is about `|gravity| × 1156` blocks/s with `air_drag 0.85` (0.0035 is about 4 b/s).
+- Gravity weaker than 0.0031 does nothing: vanilla zeroes any velocity below 0.003 blocks/tick, so you'd never start moving. `fairy:config/derive` enforces this minimum.
+- Horizontal speed is about 4.8 b/s (6.3 sprinting) with `air_drag 0.85`, and about 4 b/s (5.3) with vanilla drag.
 - Lower `air_drag` flies faster but coasts longer.
 
-The allay body sits 0.6 blocks above the fairy's feet. Change it in
-`function/body/move.mcfunction`, and change the matching click shield offset in
-`move_shield.mcfunction`.
+The allay body sits just behind the fairy's head (1.25 blocks up, 0.7 back, following
+yaw only). Anything behind the camera is never drawn in first person, so the fairy
+doesn't see their own allay, while other players and the fairy's own third-person
+view do. Change it in `function/body/move.mcfunction`, and change the matching click
+shield offset in `move_shield.mcfunction`.
 
 ## How it works
 
