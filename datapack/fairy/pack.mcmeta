@@ -1,0 +1,7 @@
+{
+  "pack": {
+    "description": "✦ Fairy: Twitch viewers as flying allays (vanilla, adventure mode)",
+    "min_format": [121, 0],
+    "max_format": 121
+  }
+}

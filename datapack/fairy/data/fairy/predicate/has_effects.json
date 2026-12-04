@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:entity_properties",
+  "entity": "this",
+  "predicate": {
+    "minecraft:effects": {
+      "minecraft:invisibility": {},
+      "minecraft:resistance": {
+        "amplifier": { "min": 4 }
+      },
+      "minecraft:saturation": {},
+      "minecraft:weakness": {
+        "amplifier": { "min": 100 }
+      }
+    }
+  }
+}

@@ -1,0 +1,155 @@
+# ✦ fairy: Twitch viewers as flying allays
+
+A vanilla data pack for **Minecraft Java 26.3** (data pack format 121). It needs
+no mods, plugins or resource packs, and viewers join with a normal vanilla client.
+
+A fairy is an **adventure-mode** player who:
+
+- looks like an **allay** to everyone else. Their own model is invisible and an allay with their name follows them.
+- **flies** with real collision. Hold SPACE to rise, SHIFT to sink, and let go to hover.
+- **can't change the world**. They can't break, place, open, press, hit or pick up anything.
+- has **powers** they can use on the streamer, each with a cooldown.
+
+Whitelister turns fairies on and off. You can also do it by hand:
+
+```
+execute as <player> run function fairy:start
+execute as <player> run function fairy:end
+```
+
+Both functions are safe to run more than once, and `fairy:end` is safe on players
+who were never fairies. Neither function changes the gamemode. Whitelister sets
+`gamemode adventure` before `fairy:start`.
+
+## Install
+
+1. Back up the world.
+2. Copy the `fairy` folder or `fairy.zip` into `<world>/datapacks/`.
+3. Run `/reload`, or restart the server. Check with `/datapack list enabled`. If it
+   shows as available but not enabled, run `/datapack enable "file/fairy"` (use
+   `"file/fairy.zip"` for the zip).
+4. Tag the streamer so powers have a target: `/tag <you> add fairy_target`. If
+   several players have the tag, buffs go to all of them.
+5. Recommended gamerule: see **Side effects** below.
+
+## Controls (for the viewer)
+
+| Key | Does |
+|---|---|
+| SPACE (hold) | Float up |
+| SHIFT (hold) | Drift down |
+| neither / both | Hover in place |
+| WASD | Fly around. Sprinting is faster. |
+
+There is no fall damage.
+
+## Powers
+
+Type the command, or click the buttons in the welcome message.
+
+| Command | Effect | Cooldown |
+|---|---|---|
+| `/trigger fairy_heal` | Regeneration I for 10s on the streamer, with hearts and a chime | 60s |
+| `/trigger fairy_speed` | Speed I for 30s on the streamer | 60s |
+| `/trigger fairy_haste` | Haste I for 30s on the streamer | 60s |
+| `/trigger fairy_nightvision` | Night Vision for 60s on the streamer | 60s |
+| `/trigger fairy_light` | A temporary light (level 15) where the fairy is, for 30s | 20s |
+| `/trigger fairy_ping` | Marks the block the fairy looks at (up to 64 blocks) for 5s | 5s |
+| `/trigger fairy_sparkle` | Particles and a bell, just for fun | 5s |
+
+The four streamer buffs also share a **global** cooldown (15s), so a crowd of
+fairies can't stack-spam the streamer. When a power is recharging, the fairy sees
+the seconds left on their action bar. The streamer sees `✦ <viewer> healed you`
+and similar messages. A disabled example "mischief" power (one second of
+Levitation) lives in `function/power/mischief/` with instructions for turning it on.
+
+## Tuning
+
+All settings are in the CONFIG block of `data/fairy/function/load.mcfunction`.
+They are only written when missing, so you can change them live and they survive
+`/reload`.
+
+```mcfunction
+# Flight (blocks/tick^2 gravity; vanilla is 0.08). Then apply to online fairies:
+data modify storage fairy:config rise_gravity set value -0.0027d
+data modify storage fairy:config sink_gravity set value 0.0027d
+data modify storage fairy:config air_drag set value 0.75d   # 1.0 = vanilla
+function fairy:config/apply
+
+# Cooldowns and durations (seconds)
+scoreboard players set #cd_heal fairy_cfg 60      # also #cd_speed #cd_haste #cd_nightvision #cd_light #cd_ping #cd_sparkle
+scoreboard players set #gcd fairy_cfg 15          # global cooldown on streamer buffs
+scoreboard players set #light_secs fairy_cfg 30
+scoreboard players set #ping_secs fairy_cfg 5
+scoreboard players set #trail_ticks fairy_cfg 10  # ambient sparkle every N ticks, 0 = off
+scoreboard players set #settle_gain fairy_cfg 20  # hover braking strength (%), 20 is stable
+
+# Back to the defaults
+function fairy:config/reset
+```
+
+Speed rules of thumb:
+
+- Vertical top speed is about `|gravity| × 65.7 × 20` blocks/s with `air_drag 0.75`, or `× 49 × 20` with `1.0`.
+- Horizontal speed is about 5.5 b/s (7.2 sprinting) with `air_drag 0.75`, and about 4 b/s (5.3) with vanilla drag.
+- Lower `air_drag` flies faster but coasts longer.
+
+The allay body sits 0.6 blocks above the fairy's feet. Change it in
+`function/body/move.mcfunction`, and change the matching click shield offset in
+`move_shield.mcfunction`.
+
+## How it works
+
+- **Flight:** each tick the pack reads the player's SPACE/SHIFT input with the
+  `minecraft:type_specific/player` `input` predicate. It swaps a `fairy:gravity`
+  modifier on the `minecraft:gravity` attribute (negative to rise, 0 to hover,
+  slightly positive to sink), but only when the input state changes. The client
+  simulates gravity itself, so movement is smooth and collision is real.
+  - When you let go, a short "settle" phase sets gravity against your leftover
+    vertical speed, measured from your position, so you stop in well under a
+    second instead of drifting.
+  - Vanilla's "kicked for floating" check is based on the gravity attribute
+    (zero or negative gravity is never kicked), so `allow-flight` is not needed.
+- **Can't change the world:**
+  - `block_interaction_range` and `entity_interaction_range` are set to 0 with modifiers.
+  - Weakness 255 and adventure mode back this up.
+  - Every empty inventory slot (and the offhand) holds an invisible filler item, so there is no room to pick anything up.
+  - Fillers have `item_model minecraft:air` (they render as nothing when held) and Curse of Vanishing.
+  - Dropped fillers are deleted and refilled.
+- **Invisible and invulnerable:** infinite Invisibility, Resistance V (100%), Saturation and Weakness with hidden particles, plus fall damage ×0. These are re-applied automatically after milk or death.
+- **Body:**
+  - A `NoAI`, `Silent`, `Invulnerable`, persistent allay that carries the player's name and is teleported to them every tick.
+  - An invisible `interaction` box around it catches other players' clicks, so nobody can hand the allay items.
+  - Bodies whose owner is offline or no longer a fairy are removed once per second, including bodies that were left in a chunk that loads later.
+- **Everything has fixed IDs:** modifiers `fairy:gravity`, `fairy:no_fall`, `fairy:no_block_reach`, `fairy:no_entity_reach` and `fairy:air_drag`; tags `fairy`, `fairy_body`, `fairy_shield`, `fairy_light` and `fairy_ping`; teams `fairies` and `fairy_bodies`. `fairy:end` removes exactly what `fairy:start` added. It only clears the four effects from players who really were fairies.
+
+## Side effects (fairies are still real players)
+
+| Effect | Mitigation |
+|---|---|
+| They keep chunks loaded and mobs spawn around them | None in vanilla. Keep the number of fairies reasonable. |
+| Hostile mobs may notice and follow them (no damage) | None needed. Mobs lose interest. |
+| They count towards the sleep percentage | `/gamerule players_sleeping_percentage 0` lets the streamer skip the night alone (any one sleeper is enough) |
+| They can set off pressure plates, tripwires and sculk sensors | They fly, so they rarely touch the ground. Build with this in mind. |
+| They could trample farmland | Trampling isn't caused by fall *damage*, so `fall_damage_multiplier 0` doesn't stop it. Fairies usually hover; `/gamerule mob_griefing false` stops mob trampling only. Fence off important farms. |
+| Their **own** items (if they had any) still work in the air (food, potions, ender pearls, bows) | Viewers normally join with empty inventories. Clear returning guests with `/clear`. |
+| Armour they wear stays visible (invisibility hides the body, not worn armour) | Same as above |
+| The click shield around each allay can catch the streamer's clicks when they aim right through a fairy | Move or ask the fairy to move |
+
+## Files
+
+```
+data/fairy/function/
+  load, tick, active, second        setup + the tick loop (cheap with no fairies online)
+  start, end                        the public entry points
+  config/                           derive, apply, reset
+  flight/                           input -> gravity, hover settling
+  player/                           effects, attributes, verify, rejoin/respawn recovery, welcome
+  body/                             allay body + click shield
+  filler/                           fill empty slots, purge dropped fillers
+  power/<name>/try|run              each power (add your own the same way)
+  light/, ping/                     timers for the light block and ping marker
+data/fairy/predicate/               input/jump, input/sneak, has_effects
+data/fairy/item_modifier/           owner_name (copies the player's name onto the allay)
+data/fairy/tags/block/              ray_passable (blocks the ping ray flies through)
+```
