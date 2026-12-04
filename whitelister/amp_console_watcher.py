@@ -3,7 +3,9 @@ import re
 import threading
 import time
 
-from .amp_client import AMPAuthError, AMPClient, AMPCommandError
+from .amp_client import FAIRY_ROLE, AMPAuthError, AMPClient, AMPCommandError
+from .database import get_active_role
+from .fairy import cleanup_non_fairy, fairy_config, start_fairy
 
 logger = logging.getLogger(__name__)
 
@@ -31,11 +33,14 @@ def start_console_watcher(
     whitelist_duration_seconds: int,
     whitelist_cache: list,
     whitelist_cache_lock: threading.Lock,
+    conn=None,
+    db_lock: threading.Lock = None,
+    get_config=None,
 ) -> threading.Thread:
     thread = threading.Thread(
         target=_watch_loop,
         args=(amp_client, pending_gamemodes, pending_lock, whitelist_duration_seconds,
-              whitelist_cache, whitelist_cache_lock),
+              whitelist_cache, whitelist_cache_lock, conn, db_lock, get_config),
         daemon=True,
         name="whitelister-amp-console-watcher",
     )
@@ -51,6 +56,9 @@ def _watch_loop(
     whitelist_duration_seconds: int,
     whitelist_cache: list,
     whitelist_cache_lock: threading.Lock,
+    conn=None,
+    db_lock: threading.Lock = None,
+    get_config=None,
 ) -> None:
     # All AMP console polling for the whole app happens in this single thread — Core/GetUpdates
     # is a since-last-poll cursor tied to the AMP session, not per-caller, so a second concurrent
@@ -81,17 +89,10 @@ def _watch_loop(
 
                 match = _JOIN_RE.search(text)
                 if match:
-                    name = match.group(1)
-                    key = name.lower()
-                    with pending_lock:
-                        pending = pending_gamemodes.pop(key, None)
-                    if pending is not None:
-                        gamemode, _redeemed_at = pending
-                        try:
-                            amp_client.set_gamemode(name, gamemode)
-                            logger.info("Applied gamemode %s to %s on join", gamemode, name)
-                        except (AMPAuthError, AMPCommandError) as e:
-                            logger.warning("Failed to set gamemode %s for %s: %s", gamemode, name, e)
+                    handle_join(
+                        match.group(1), amp_client, pending_gamemodes, pending_lock,
+                        conn, db_lock, get_config,
+                    )
                     continue
 
                 list_match = _WHITELIST_LIST_RE.search(text)
@@ -118,3 +119,60 @@ def _watch_loop(
                     pending_gamemodes.pop(key, None)
         except Exception as e:
             logger.error("Console watcher loop error: %s", e)
+
+
+def handle_join(
+    name: str,
+    amp_client: AMPClient,
+    pending_gamemodes: dict,
+    pending_lock: threading.Lock,
+    conn=None,
+    db_lock: threading.Lock = None,
+    get_config=None,
+) -> None:
+    """React to "<name> joined the game".
+
+    Fairies (role persisted in the DB) are (re)started on *every* join while their
+    entry is active. Everyone else keeps the original behaviour: a pending reward
+    gamemode is applied on their first join after redeeming. When the fairy feature is
+    enabled, non-fairies also get a harmless fairy:end first, in case they were a fairy
+    before and logged off before it ended.
+    """
+    key = name.lower()
+    fcfg = fairy_config(get_config() if get_config else {})
+
+    role = None
+    if conn is not None and db_lock is not None:
+        try:
+            with db_lock:
+                role = get_active_role(conn, name, int(time.time()))
+        except Exception as e:
+            logger.warning("Could not look up role for %s: %s", name, e)
+
+    if role == FAIRY_ROLE:
+        with pending_lock:
+            pending_gamemodes.pop(key, None)
+        if not fcfg["enabled"]:
+            logger.warning(
+                "%s has the fairy role but the fairy feature is disabled; not starting it",
+                name,
+            )
+            return
+        try:
+            start_fairy(amp_client, name)
+        except (AMPAuthError, AMPCommandError) as e:
+            logger.warning("Failed to start fairy for %s: %s", name, e)
+        return
+
+    if fcfg["enabled"]:
+        cleanup_non_fairy(amp_client, name)
+
+    with pending_lock:
+        pending = pending_gamemodes.pop(key, None)
+    if pending is not None:
+        gamemode, _redeemed_at = pending
+        try:
+            amp_client.set_gamemode(name, gamemode)
+            logger.info("Applied gamemode %s to %s on join", gamemode, name)
+        except (AMPAuthError, AMPCommandError) as e:
+            logger.warning("Failed to set gamemode %s for %s: %s", gamemode, name, e)
