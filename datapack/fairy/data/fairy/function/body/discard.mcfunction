@@ -1,7 +1,8 @@
-# Quietly remove a body/shield: a little poof, then out of the world (no death
-# animation, no drops).
-execute at @s[type=allay] run particle minecraft:end_rod ~ ~0.3 ~ 0.2 0.2 0.2 0.03 8
+# Older versions of this pack teleported a real allay (plus a click shield and
+# an anchor marker) after each fairy. The Disguises mod replaced them; any left
+# in the world are removed quietly (see fairy:second).
 tag @s remove fairy_body
 tag @s remove fairy_shield
+tag @s remove fairy_anchor
 tp @s ~ -10000 ~
 kill @s

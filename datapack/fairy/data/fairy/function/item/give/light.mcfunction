@@ -1,0 +1,2 @@
+# The Light ability item (hotbar slot 6). Edit its look and tooltip here.
+item replace entity @s container.5 with minecraft:carrot_on_a_stick[custom_data={fairy_item:1b,fairy_v:3,fairy_power:"light"},item_model="minecraft:glowstone_dust",item_name={text:"✦ Light",color:"yellow"},lore=[{text:"Place a light (30s).",color:"gray",italic:false},{text:"Recharge (20s).",color:"gray",italic:false}],max_damage=1000,enchantments={"minecraft:vanishing_curse":1},enchantment_glint_override=false,tooltip_display={hidden_components:["minecraft:enchantments","minecraft:damage"]}]

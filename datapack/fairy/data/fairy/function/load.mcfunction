@@ -13,9 +13,17 @@ scoreboard objectives add fairy_tmp dummy
 scoreboard objectives add fairy_cfg dummy
 scoreboard objectives add fairy_timer dummy
 scoreboard objectives add fairy_msg dummy
+# Buff receive cooldown per player (ticks), see power/start_recv.
+scoreboard objectives add fairy_recv_cd dummy
+# (Older versions had one global cooldown timer.)
+scoreboard players reset #gcd fairy_timer
 scoreboard objectives add fairy_deaths deathCount
 scoreboard objectives add fairy_left minecraft.custom:minecraft.leave_game
 scoreboard objectives add fairy_rest minecraft.custom:minecraft.time_since_rest
+# Right-clicks with a carrot on a stick (every ability item is one).
+scoreboard objectives add fairy_use minecraft.used:minecraft.carrot_on_a_stick
+# (Older versions moved a real allay body; the Disguises mod replaced it.)
+scoreboard objectives remove fairy_hide
 
 # --- per-fairy cooldowns (ticks) ----------------------------------------------
 scoreboard objectives add fairy_cd_heal dummy
@@ -46,17 +54,22 @@ team modify fairies nametagVisibility always
 team modify fairies collisionRule pushOwnTeam
 team modify fairies seeFriendlyInvisibles false
 team modify fairies deathMessageVisibility always
-# Allay bodies: name visible (pink with a sparkle), never pushed.
-team add fairy_bodies
-team modify fairy_bodies color light_purple
-team modify fairy_bodies prefix "✦ "
-team modify fairy_bodies collisionRule never
-team modify fairy_bodies nametagVisibility always
+# (Older versions had a team for the allay bodies.)
+team remove fairy_bodies
 
 # --- constants ------------------------------------------------------------------
 scoreboard players set #20 fairy_cfg 20
 scoreboard players set #-1 fairy_cfg -1
 scoreboard players set #5 fairy_cfg 5
+scoreboard players set #2 fairy_cfg 2
+scoreboard players set #4 fairy_cfg 4
+scoreboard players set #8 fairy_cfg 8
+scoreboard players set #16 fairy_cfg 16
+scoreboard players set #1000 fairy_cfg 1000
+
+# Ability items: hotbar slot and cooldown icon (effect) of each power. Used by
+# the item/ and cooldown/ macros. Not a setting.
+data merge storage fairy:powers {heal:{power:"heal",slot:1,effect:"regeneration"},speed:{power:"speed",slot:2,effect:"speed"},haste:{power:"haste",slot:3,effect:"haste"},nightvision:{power:"nightvision",slot:4,effect:"night_vision"},light:{power:"light",slot:5,effect:"fire_resistance"},ping:{power:"ping",slot:6,effect:"conduit_power"},sparkle:{power:"sparkle",slot:7,effect:"luck"}}
 
 # ============================================================================
 #  CONFIG  (edit here, or change live and run fairy:config/apply)
@@ -92,13 +105,18 @@ execute unless score #cd_light fairy_cfg = #cd_light fairy_cfg run scoreboard pl
 execute unless score #cd_ping fairy_cfg = #cd_ping fairy_cfg run scoreboard players set #cd_ping fairy_cfg 5
 execute unless score #cd_sparkle fairy_cfg = #cd_sparkle fairy_cfg run scoreboard players set #cd_sparkle fairy_cfg 5
 
-# GLOBAL cooldown (seconds) on effects given to the streamer (heal, speed,
-# haste, night vision), shared by all fairies so they can't stack-spam.
+# RECEIVE cooldown (seconds): after a player gets a buff (heal, speed, haste,
+# night vision) from any fairy, they can't get another one for this long, so
+# fairies can't stack-spam one player.
 execute unless score #gcd fairy_cfg = #gcd fairy_cfg run scoreboard players set #gcd fairy_cfg 15
 
 # Durations in SECONDS.
 execute unless score #light_secs fairy_cfg = #light_secs fairy_cfg run scoreboard players set #light_secs fairy_cfg 30
 execute unless score #ping_secs fairy_cfg = #ping_secs fairy_cfg run scoreboard players set #ping_secs fairy_cfg 5
+
+# (Settings from the old allay body, no longer used.)
+scoreboard players reset #body_lead fairy_cfg
+scoreboard players reset #hide_ticks fairy_cfg
 
 # Ambient sparkle trail interval in ticks (0 = off).
 execute unless score #trail_ticks fairy_cfg = #trail_ticks fairy_cfg run scoreboard players set #trail_ticks fairy_cfg 10

@@ -6,3 +6,5 @@ execute if score @s fairy_nightvision matches 1.. run function fairy:power/night
 execute if score @s fairy_light matches 1.. run function fairy:power/light/try
 execute if score @s fairy_ping matches 1.. run function fairy:power/ping/try
 execute if score @s fairy_sparkle matches 1.. run function fairy:power/sparkle/try
+# Nobody keeps the "receives this buff" tag between powers.
+tag @a[tag=fairy_recv] remove fairy_recv

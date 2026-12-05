@@ -3,18 +3,27 @@
 A data pack for **Minecraft Java 26.3** (data pack format 121). Viewers join with a
 normal vanilla client: no client mods or resource packs.
 
-**Flight needs one server-side mod,** [Survival Fly](https://modrinth.com/mod/survival-fly)
-(Fabric, with its dependencies Fabric API, Balm and Dillon Lib). It gives fairies
-real creative-style flight. Simulating flight with vanilla gravity tricks was tried
-first and never felt right. Without the mod everything else still works, but
-fairies can't fly.
+**It needs two server-side Fabric mods** (viewers still use a plain vanilla client):
+
+- [Survival Fly](https://modrinth.com/mod/survival-fly) (with Fabric API, Balm and
+  Dillon Lib) gives fairies real creative-style flight. Simulating flight with
+  vanilla gravity tricks was tried first and never felt right.
+- **Disguises** ([Trexler180/mc-disguises](https://github.com/Trexler180/mc-disguises),
+  version 1.2.0 for 26.3, built with the small `disguiseYOffsets` patch that ships
+  next to this pack, see *Install*) makes other players see the fairy **as** an
+  allay. An allay entity teleported after the fairy every tick was tried first: it
+  lagged behind, got into the fairy's camera when flying backwards and swung
+  through their view on fast turns.
+
+Without a mod, only the functions that call it fail to load (`function/flight/`,
+`function/disguise/`). Everything else still works.
 
 A fairy is an **adventure-mode** player who:
 
-- looks like an **allay** to everyone else. Their own model is invisible and an allay with their name follows them.
+- looks like an **allay** with their name to everyone else, floating at chest height. On their own screen there is nothing at all, so no allay can ever get in their camera.
 - **flies** exactly like in creative: double-tap SPACE, then SPACE to rise and SHIFT to sink.
 - **can't change the world**. They can't break, place, open, press, hit or pick up anything.
-- has **powers** they can use on the streamer, each with a cooldown.
+- has **powers**, each with a cooldown. The buffs go to the closest non-fairy player.
 
 Whitelister turns fairies on and off. You can also do it by hand:
 
@@ -31,11 +40,14 @@ who were never fairies. Neither function changes the gamemode. Whitelister sets
 
 1. Back up the world.
 2. Install the server mods (Fabric server, 26.3): put these in the server's `mods/`
-   folder, all from Modrinth, for Minecraft 26.3 / Fabric:
+   folder, all for Minecraft 26.3 / Fabric:
    [Survival Fly](https://modrinth.com/mod/survival-fly),
    [Fabric API](https://modrinth.com/mod/fabric-api),
-   [Balm](https://modrinth.com/mod/balm) and
-   [Dillon Lib](https://modrinth.com/mod/dillon-lib). Start the server once.
+   [Balm](https://modrinth.com/mod/balm),
+   [Dillon Lib](https://modrinth.com/mod/dillon-lib), and the patched Disguises jar
+   (`disguises-1.2.0-yoffset.jar`: Disguises 1.2.0 from source plus
+   `fairy-yoffset.patch`, which adds the height offset and keeps an invisible
+   player's disguise visible). Start the server once.
 3. **Lock Survival Fly down.** By default *every* player may use `/flight` and change
    their own flight speed. In `config/survivalfly-common.toml` set
 
@@ -47,13 +59,26 @@ who were never fairies. Neither function changes the gamemode. Whitelister sets
    ```
 
    then restart the server.
-4. Copy the `fairy` folder or `fairy.zip` into `<world>/datapacks/`.
-5. Run `/reload`, or restart the server. Check with `/datapack list enabled`. If it
+4. In `config/disguises.json` set
+
+   ```json
+   "disguiseYOffsets": { "minecraft:allay": 1.0 },
+   "showDisguiseActionBar": false,
+   "persistDisguises": false
+   ```
+
+   The offset raises the allay 1 block, to the fairy's chest. Without it the allay
+   sits at their feet. With `persistDisguises` off nobody keeps a disguise over a
+   relog: the pack puts it back on every fairy that joins. Leave the permission
+   levels at their defaults (2 and up) so only ops and data packs can disguise.
+   Restart the server.
+5. Copy the `fairy` folder or `fairy.zip` into `<world>/datapacks/`.
+6. Run `/reload`, or restart the server. Check with `/datapack list enabled`. If it
    shows as available but not enabled, run `/datapack enable "file/fairy"` (use
    `"file/fairy.zip"` for the zip).
-6. Tag the streamer so powers have a target: `/tag <you> add fairy_target`. If
-   several players have the tag, buffs go to all of them.
-7. Recommended gamerule: see **Side effects** below.
+7. Optional: `/tag <you> add fairy_target` to get a chat line whenever a fairy pings
+   something.
+8. Recommended gamerule: see **Side effects** below.
 
 ## Controls (for the viewer)
 
@@ -68,21 +93,58 @@ fall damage.
 
 ## Powers
 
-Type the command, or click the buttons in the welcome message.
+Every fairy gets an **ability item for each power in hotbar slots 2 to 8**. Slot 1
+stays empty, so nothing shows in their hand by default. To use a power, **hold its
+item and right-click**. Hover over an item in the inventory (E) to read what it
+does. The items can't be moved, dropped or given away: they snap back into their
+slot. You can also type the command, or click the buttons in the welcome message.
+
+| Slot | Item looks like | Command |
+|---|---|---|
+| 2 | glistering melon | heal |
+| 3 | sugar | speed |
+| 4 | golden pickaxe | haste |
+| 5 | eye of ender | night vision |
+| 6 | glowstone dust | light |
+| 7 | spectral arrow | ping |
+| 8 | amethyst shard | sparkle |
 
 | Command | Effect | Cooldown |
 |---|---|---|
-| `/trigger fairy_heal` | Regeneration I for 10s on the streamer, with hearts and a chime | 60s |
-| `/trigger fairy_speed` | Speed I for 30s on the streamer | 60s |
-| `/trigger fairy_haste` | Haste I for 30s on the streamer | 60s |
-| `/trigger fairy_nightvision` | Night Vision for 60s on the streamer | 60s |
+| `/trigger fairy_heal` | Regeneration I for 10s on the closest player, with hearts and a chime | 60s |
+| `/trigger fairy_speed` | Speed I for 30s on the closest player | 60s |
+| `/trigger fairy_haste` | Haste I for 30s on the closest player | 60s |
+| `/trigger fairy_nightvision` | Night Vision for 60s on the closest player | 60s |
 | `/trigger fairy_light` | A temporary light (level 15) where the fairy is, for 30s | 20s |
 | `/trigger fairy_ping` | Marks the block the fairy looks at (up to 64 blocks) for 5s | 5s |
 | `/trigger fairy_sparkle` | Particles and a bell, just for fun | 5s |
 
-The four streamer buffs also share a **global** cooldown (15s), so a crowd of
-fairies can't stack-spam the streamer. When a power is recharging, the fairy sees
-the seconds left on their action bar. The streamer sees `✦ <viewer> healed you`
+The four buffs go to the **closest player within 16 blocks who isn't a fairy** (or a
+spectator); with nobody in range the fairy sees "No one nearby to receive magic".
+A player who just got a buff can't get another from any fairy for 15 seconds
+(`#gcd`), so a crowd of fairies can't stack-spam the streamer. The fairy then sees
+"Player can't receive anymore magic (Ns)". When a power is recharging and the fairy
+tries it, they see the seconds left on their action bar.
+
+**Seeing cooldowns:** while a power recharges, the fairy has a matching effect icon at
+the top right of their screen, with a timer in the inventory screen. Its item shows a
+recharge bar that fills up and disappears when the power is ready.
+
+| Power | Icon while recharging |
+|---|---|
+| heal | Regeneration |
+| speed | Speed |
+| haste | Haste |
+| night vision | Night Vision |
+| light | Fire Resistance |
+| ping | Conduit Power |
+| sparkle | Luck |
+
+These are real effects, with particles hidden, and they're harmless to a fairy.
+Night Vision really does brighten the fairy's view. The Speed icon's FOV zoom and
+walking boost are cancelled by a matching modifier (`fairy:speed_icon_cancel`).
+`/effect` can't show an icon without particles, so the pack applies them with a tiny
+area effect cloud that lasts one tick (`function/cooldown/show`). The player who gets a buff sees `✦ <viewer> healed you`
 and similar messages. A disabled example "mischief" power (one second of
 Levitation) lives in `function/power/mischief/` with instructions for turning it on.
 
@@ -99,7 +161,7 @@ function fairy:config/apply
 
 # Cooldowns and durations (seconds)
 scoreboard players set #cd_heal fairy_cfg 60      # also #cd_speed #cd_haste #cd_nightvision #cd_light #cd_ping #cd_sparkle
-scoreboard players set #gcd fairy_cfg 15          # global cooldown on streamer buffs
+scoreboard players set #gcd fairy_cfg 15          # per-player cooldown on receiving a buff
 scoreboard players set #light_secs fairy_cfg 30
 scoreboard players set #ping_secs fairy_cfg 5
 scoreboard players set #trail_ticks fairy_cfg 10  # ambient sparkle every N ticks, 0 = off
@@ -108,11 +170,12 @@ scoreboard players set #trail_ticks fairy_cfg 10  # ambient sparkle every N tick
 function fairy:config/reset
 ```
 
-The allay body sits just behind the fairy's head (1.25 blocks up, 0.7 back, following
-yaw only). Anything behind the camera is never drawn in first person, so the fairy
-doesn't see their own allay, while other players and the fairy's own third-person
-view do. Change it in `function/body/move.mcfunction`, and change the matching click
-shield offset in `move_shield.mcfunction`.
+The allay's height above the fairy's feet is `disguiseYOffsets` in the Disguises
+config (server restart to change). Cast effects, the sparkle and the trail are drawn
+at that height, and only for other players.
+
+The item lore states the default cooldowns and durations. If you change `#cd_*` or
+`#light_secs`, the tooltips don't change, but the cooldowns, icons and bars do.
 
 ## How it works
 
@@ -133,11 +196,12 @@ shield offset in `move_shield.mcfunction`.
   the `fairies` team (tag `fairy_calm`) and leave it again when no fairy is within
   32 blocks. Knockback resistance is 1, so stray arrows don't push fairies.
 - **Invisible and invulnerable:** infinite Invisibility, Resistance V (100%), Saturation and Weakness with hidden particles, plus fall damage ×0. These are re-applied automatically after milk or death.
-- **Body:**
-  - A `NoAI`, `Silent`, `Invulnerable`, persistent allay that carries the player's name and is teleported to them every tick.
-  - An invisible `interaction` box around it catches other players' clicks, so nobody can hand the allay items.
-  - Bodies whose owner is offline or no longer a fairy are removed once per second, including bodies that were left in a chunk that loads later.
-- **Everything has fixed IDs:** modifiers `fairy:no_fall`, `fairy:no_block_reach`, `fairy:no_entity_reach` and `fairy:no_knockback`; tags `fairy`, `fairy_body`, `fairy_shield`, `fairy_light`, `fairy_ping` and `fairy_calm`; teams `fairies` and `fairy_bodies`. `fairy:end` removes exactly what `fairy:start` added. It only clears the four effects from players who really were fairies.
+- **Allay:** `fairy:start` runs `disguise allay setCustomName "✦ <name>" noSelfView`
+  (Disguises mod, in `function/disguise/`). Other players' clients are sent an allay
+  with the fairy's own entity id instead of a player, 1 block higher (the patch),
+  so it moves exactly with the fairy, with no lag. With `noSelfView` the fairy's own
+  client never gets one. `fairy:end` runs `undisguise`. Rejoin and respawn re-apply it.
+- **Everything has fixed IDs:** modifiers `fairy:no_fall`, `fairy:no_block_reach`, `fairy:no_entity_reach`, `fairy:no_knockback` and `fairy:speed_icon_cancel`; tags `fairy`, `fairy_recv`, `fairy_light`, `fairy_ping` and `fairy_calm`; team `fairies`. `fairy:end` removes exactly what `fairy:start` added. It only clears its effects (the four fairy effects and the seven cooldown icons) from players who really were fairies.
 
 ## Side effects (fairies are still real players)
 
@@ -151,7 +215,10 @@ shield offset in `move_shield.mcfunction`.
 | They could trample farmland | Trampling isn't caused by fall *damage*, so `fall_damage_multiplier 0` doesn't stop it. Fairies usually hover; `/gamerule mob_griefing false` stops mob trampling only. Fence off important farms. |
 | Their **own** items (if they had any) still work in the air (food, potions, ender pearls, bows) | Viewers normally join with empty inventories. Clear returning guests with `/clear`. |
 | Armour they wear stays visible (invisibility hides the body, not worn armour) | Same as above |
-| The click shield around each allay can catch the streamer's clicks when they aim right through a fairy | Move or ask the fairy to move |
+| The allay drawn for others isn't a real entity: clicks go to the invisible player inside it, which can't be traded with, and a disguised fairy can still be hit (Resistance V makes it harmless) | None needed |
+| A held ability item is visible to others, floating where the fairy's invisible hand is | Slot 1 is empty, so fairies only hold a power while using it. No vanilla item model is hidden in hand but shown in the hotbar. |
+| The inventory screen (E) shows no allay, only an empty space where the player model goes | Can't be done with a vanilla client and no resource pack. |
+| If a fairy arrives with their own item in hotbar slots 2 to 8, that slot's ability item isn't placed | The power still works with `/trigger`. Clear returning guests with `/clear`. |
 
 ## Files
 
@@ -162,13 +229,16 @@ data/fairy/function/
   config/                           derive, apply, reset
   flight/                           Survival Fly calls: enable, disable, speed, check
   player/                           effects, attributes, verify, rejoin/respawn recovery, welcome
-  body/                             allay body + click shield
+  disguise/                         Disguises mod calls: on (allay with the name), off
+  body/                             removes allays left over from older versions
   mob/                              calm / uncalm hostile mobs near fairies
-  filler/                           fill empty slots, purge dropped fillers
+  filler/                           fill empty slots, purge dropped fillers and ability items
+  item/                             ability items: give/<power>, keep (snap back), use (right-click)
+  cooldown/                         effect icons, recharge bars, speed FOV fix
   power/<name>/try|run              each power (add your own the same way)
   light/, ping/                     timers for the light block and ping marker
-data/fairy/predicate/               has_effects
-data/fairy/item_modifier/           owner_name (copies the player's name onto the allay)
+data/fairy/predicate/               has_effects, cd/<power> (is the cooldown icon showing?)
+data/fairy/item_modifier/           owner_name (reads the player's name for the disguise), cd_bar
 data/fairy/tags/block/              ray_passable (blocks the ping ray flies through)
 data/fairy/tags/entity_type/        calmable (hostile mobs that ignore fairies)
 ```

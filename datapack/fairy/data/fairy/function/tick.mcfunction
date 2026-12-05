@@ -1,7 +1,8 @@
 # fairy:tick - every game tick. Cheap when no fairies are online: just a
-# counter, the global cooldown and a once-per-second housekeeping pass.
+# counter, receive cooldowns and a once-per-second housekeeping pass.
 scoreboard players add #tick fairy_tmp 1
-execute if score #gcd fairy_timer matches 1.. run scoreboard players remove #gcd fairy_timer 1
+# Per-player buff receive cooldowns (see power/start_recv).
+scoreboard players remove @a[scores={fairy_recv_cd=1..}] fairy_recv_cd 1
 
 scoreboard players operation #sec fairy_tmp = #tick fairy_tmp
 scoreboard players operation #sec fairy_tmp %= #20 fairy_cfg

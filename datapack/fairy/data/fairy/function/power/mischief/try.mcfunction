@@ -1,7 +1,7 @@
 # Optional "mischief" power - DISABLED by default.
 #
 # The two files in this folder (try + run) are a template showing how to add your own
-# power. mischief gives the streamer one second of Levitation.
+# power. mischief gives the closest player one second of Levitation.
 #
 # To enable it:
 #  1. In fairy:load, add:
@@ -19,8 +19,8 @@
 # scoreboard players set @s fairy_mischief 0
 # scoreboard players enable @s fairy_mischief
 # execute if score @s fairy_cd_mischief matches 1.. run return run function fairy:power/cooldown_msg {score:"fairy_cd_mischief",name:"Mischief"}
-# execute unless entity @a[tag=fairy_target,limit=1] run return run function fairy:power/no_target
-# execute if score #gcd fairy_timer matches 1.. run return run function fairy:power/global_msg
+# execute unless function fairy:power/pick_target run return run function fairy:power/no_target
+# execute if entity @a[tag=fairy_recv,scores={fairy_recv_cd=1..}] run return run function fairy:power/recv_msg
 # function fairy:power/mischief/run
 # function fairy:power/start_cooldown {power:"mischief"}
-# function fairy:power/start_global
+# function fairy:power/start_recv

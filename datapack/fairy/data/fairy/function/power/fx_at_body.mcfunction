@@ -1,2 +1,3 @@
-# As the fairy: play the cast flourish at my allay body.
-execute as @e[type=allay,tag=fairy_body] if score @s fairy_id = #cur fairy_tmp at @s run function fairy:power/fx_cast
+# As + at the fairy: play the cast flourish where other players see the allay
+# (the disguise is drawn 1 block up, see disguise/apply).
+execute positioned ~ ~1 ~ run function fairy:power/fx_cast

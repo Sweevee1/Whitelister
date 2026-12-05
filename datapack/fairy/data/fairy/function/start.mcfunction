@@ -9,6 +9,8 @@ tag @s add fairy
 execute unless score @s fairy_id matches 1.. store result score @s fairy_id run scoreboard players add #next fairy_id 1
 scoreboard players set @s fairy_left 0
 scoreboard players set @s fairy_deaths 0
+# Right-clicks from before (the stat counts for everyone) must not fire a power.
+scoreboard players set @s fairy_use 0
 
 function fairy:player/effects
 function fairy:player/attributes
@@ -17,9 +19,8 @@ team join fairies @s
 function fairy:filler/fill
 function fairy:player/enable_triggers
 
-# Body (only if this fairy doesn't have one yet).
-scoreboard players operation #cur fairy_tmp = @s fairy_id
-execute at @s run function fairy:body/follow
+# Look like an allay to everyone else (Disguises mod).
+execute at @s run function fairy:disguise/on
 
 # Hello!
 execute at @s run particle minecraft:end_rod ~ ~1 ~ 0.4 0.6 0.4 0.05 40

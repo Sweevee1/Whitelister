@@ -12,6 +12,8 @@ execute if entity @s[tag=fairy] run function fairy:player/clear_effects
 # Flight off (Survival Fly mod). Only for real fairies, so it never touches the
 # streamer or anyone else's own flight.
 execute if entity @s[tag=fairy] run function fairy:flight/disable
+# Allay disguise off (Disguises mod), same rule.
+execute if entity @s[tag=fairy] run function fairy:disguise/off
 
 tag @s remove fairy
 
@@ -22,12 +24,11 @@ attribute @s minecraft:entity_interaction_range modifier remove fairy:no_entity_
 attribute @s minecraft:knockback_resistance modifier remove fairy:no_knockback
 attribute @s minecraft:air_drag_modifier modifier remove fairy:air_drag
 attribute @s minecraft:jump_strength modifier remove fairy:no_jump
+attribute @s minecraft:movement_speed modifier remove fairy:speed_icon_cancel
 
 team leave @s[team=fairies]
 clear @s *[custom_data~{fairy_filler:1b}]
-
-# Body + shield.
-execute if score @s fairy_id matches 1.. run function fairy:body/remove_own
+clear @s *[custom_data~{fairy_item:1b}]
 
 # Powers off (reset = trigger disabled).
 scoreboard players reset @s fairy_heal
@@ -38,3 +39,12 @@ scoreboard players reset @s fairy_light
 scoreboard players reset @s fairy_ping
 scoreboard players reset @s fairy_sparkle
 scoreboard players reset @s fairy_tmp
+scoreboard players reset @s fairy_use
+# Cooldowns end with the role (their icons were cleared above).
+scoreboard players reset @s fairy_cd_heal
+scoreboard players reset @s fairy_cd_speed
+scoreboard players reset @s fairy_cd_haste
+scoreboard players reset @s fairy_cd_nightvision
+scoreboard players reset @s fairy_cd_light
+scoreboard players reset @s fairy_cd_ping
+scoreboard players reset @s fairy_cd_sparkle

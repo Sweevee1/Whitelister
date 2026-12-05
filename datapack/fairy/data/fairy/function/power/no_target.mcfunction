@@ -1,1 +1,1 @@
-title @s actionbar {text:"✦ The streamer isn't around right now",color:"gray"}
+title @s actionbar {text:"✦ No one nearby to receive magic",color:"gray"}
