@@ -1,0 +1,251 @@
+import pytest
+import yaml
+
+import whitelister.app as app_module
+from whitelister.database import get_role, init_db
+
+from .conftest import FakeAMP
+
+
+def _write_config(path, db_path, fairy_enabled=False, rewards=None):
+    cfg = {
+        "amp": {"url": "", "username": "admin", "password": "", "instance_id": ""},
+        "service": {"host": "127.0.0.1", "port": 8765, "whitelist_duration_seconds": 7200,
+                    "expiry_check_interval_seconds": 3600, "secret_token": ""},
+        "twitch": {"client_id": "", "client_secret": "", "channel_name": "",
+                   "rewards": rewards or []},
+        "database": {"path": db_path},
+        "logging": {"level": "WARNING", "file": ""},
+        "fairy": {"enabled": fairy_enabled, "kick_on_expiry": True,
+                  "expiry_message": "Bye fairy ✦"},
+    }
+    with open(path, "w", encoding="utf-8") as f:
+        yaml.dump(cfg, f, allow_unicode=True)
+    return cfg
+
+
+@pytest.fixture
+def make_app(tmp_path, monkeypatch):
+    fakes = []
+
+    def factory(*a, **k):
+        fake = FakeAMP()
+        fakes.append(fake)
+        return fake
+
+    monkeypatch.setattr(app_module, "AMPClient", factory)
+    cfg_path = str(tmp_path / "config.yaml")
+    db_path = str(tmp_path / "w.db")
+
+    def build(fairy_enabled=False, rewards=None, write=True):
+        if write:
+            _write_config(cfg_path, db_path, fairy_enabled, rewards)
+        flask_app = app_module.create_app(cfg_path)
+        flask_app.testing = True
+        return flask_app.test_client(), fakes[-1]
+
+    build.cfg_path = cfg_path
+    build.db_path = db_path
+    return build
+
+
+def _settings_payload(fairy_enabled, rewards=None):
+    return {
+        "amp": {"url": "http://amp.invalid", "username": "admin", "password": "",
+                "instance_id": ""},
+        "service": {"whitelist_duration_seconds": 7200,
+                    "expiry_check_interval_seconds": 3600, "secret_token": ""},
+        "logging": {"level": "WARNING", "file": ""},
+        "twitch": {"client_id": "", "client_secret": "", "channel_name": "",
+                   "rewards": rewards or [], "redirect_uri": ""},
+        "fairy": {"enabled": fairy_enabled, "kick_on_expiry": True,
+                  "expiry_message": "Bye fairy ✦"},
+    }
+
+
+def test_post_fairy_rejected_when_disabled(make_app):
+    client, amp = make_app(fairy_enabled=False)
+    res = client.post("/whitelist", json={"username": "Fae", "role": "fairy"})
+    assert res.status_code == 400
+    assert "fairy" in res.get_json()["message"]
+    assert amp.commands == []
+
+
+def test_post_invalid_role(make_app):
+    client, amp = make_app(fairy_enabled=True)
+    res = client.post("/whitelist", json={"username": "Fae", "role": "wizard"})
+    assert res.status_code == 400
+    assert amp.commands == []
+
+
+def test_post_fairy_persists_role_and_starts(make_app):
+    client, amp = make_app(fairy_enabled=True)
+    res = client.post("/whitelist", json={"username": "Fae", "role": "fairy",
+                                          "duration_seconds": 600})
+    assert res.status_code == 200
+    assert res.get_json()["role"] == "fairy"
+    assert amp.commands == [
+        "whitelist add Fae",
+        "gamemode adventure Fae",  # harmless if offline; immediate if online
+        "execute as Fae run function fairy:start",
+    ]
+    players = client.get("/whitelist").get_json()["players"]
+    assert players[0]["username"] == "Fae" and players[0]["role"] == "fairy"
+
+
+def test_role_survives_restart(make_app):
+    client, _ = make_app(fairy_enabled=True)
+    client.post("/whitelist", json={"username": "Fae", "role": "fairy"})
+    client2, _ = make_app(write=False)  # same config + DB, fresh app
+    players = client2.get("/whitelist").get_json()["players"]
+    assert players[0]["role"] == "fairy"
+
+
+def test_post_without_role_keeps_existing_role(make_app):
+    client, amp = make_app(fairy_enabled=True)
+    client.post("/whitelist", json={"username": "Fae", "role": "fairy"})
+    amp.commands.clear()
+    client.post("/whitelist", json={"username": "Fae", "duration_seconds": 9000})
+    assert amp.commands == ["whitelist add Fae"]
+    conn = init_db(make_app.db_path)
+    assert get_role(conn, "Fae") == "fairy"
+    conn.close()
+
+
+def test_post_gamemode_role_still_plain(make_app):
+    client, amp = make_app(fairy_enabled=True)
+    res = client.post("/whitelist", json={"username": "Steve", "role": "creative"})
+    assert res.status_code == 200
+    assert amp.commands == ["whitelist add Steve"]  # gamemode waits for the join
+
+
+def test_switching_from_fairy_ends_fairy(make_app):
+    client, amp = make_app(fairy_enabled=True)
+    client.post("/whitelist", json={"username": "Fae", "role": "fairy"})
+    amp.commands.clear()
+    client.post("/whitelist", json={"username": "Fae", "role": "survival"})
+    assert amp.commands == ["whitelist add Fae", "execute as Fae run function fairy:end"]
+
+
+def test_delete_fairy_runs_end_and_kick_first(make_app):
+    client, amp = make_app(fairy_enabled=True)
+    client.post("/whitelist", json={"username": "Fae", "role": "fairy"})
+    amp.commands.clear()
+    res = client.delete("/whitelist/Fae")
+    assert res.status_code == 200
+    assert amp.commands == [
+        "execute as Fae run function fairy:end",
+        "kick Fae Bye fairy ✦",
+        "whitelist remove Fae",
+    ]
+
+
+def test_delete_non_fairy_unchanged(make_app):
+    client, amp = make_app(fairy_enabled=True)
+    client.post("/whitelist", json={"username": "Steve"})
+    amp.commands.clear()
+    client.delete("/whitelist/Steve")
+    assert amp.commands == ["whitelist remove Steve"]
+
+
+def test_settings_accepts_fairy_reward_only_when_enabled(make_app):
+    client, _ = make_app(fairy_enabled=False)
+    fairy_reward = [{"reward_id": "abc", "title": "Be a fairy", "gamemode": "fairy"}]
+    res = client.post("/settings", json=_settings_payload(False, fairy_reward))
+    assert res.status_code == 400
+    res = client.post("/settings", json=_settings_payload(True, fairy_reward))
+    assert res.status_code == 200
+    with open(make_app.cfg_path, encoding="utf-8") as f:
+        saved = yaml.safe_load(f)
+    assert saved["fairy"]["enabled"] is True
+    assert saved["twitch"]["rewards"][0]["gamemode"] == "fairy"
+    assert client.get("/settings").get_json()["fairy"]["expiry_message"] == "Bye fairy ✦"
+
+
+def test_settings_rejects_bad_fairy_values(make_app):
+    client, _ = make_app()
+    payload = _settings_payload(True)
+    payload["fairy"]["expiry_message"] = "two\nlines"
+    assert client.post("/settings", json=payload).status_code == 400
+    payload = _settings_payload(True)
+    payload["fairy"]["enabled"] = "yes"
+    assert client.post("/settings", json=payload).status_code == 400
+
+
+def test_settings_still_rejects_unknown_gamemode(make_app):
+    client, _ = make_app(fairy_enabled=True)
+    bad = [{"reward_id": "abc", "title": "x", "gamemode": "hardcore"}]
+    assert client.post("/settings", json=_settings_payload(True, bad)).status_code == 400
+
+
+class _FakeTwitch:
+    instances = []
+
+    def __init__(self, **kwargs):
+        self.kwargs = kwargs
+        self.status = "connected"
+        _FakeTwitch.instances.append(self)
+
+    def start(self):
+        pass
+
+    def stop(self):
+        pass
+
+    def set_rewards(self, rewards):
+        self.kwargs["rewards"] = rewards
+
+
+@pytest.mark.parametrize("enabled", [True, False])
+def test_twitch_redemption_paths(make_app, monkeypatch, enabled):
+    monkeypatch.setattr(app_module, "TwitchEventSubClient", _FakeTwitch)
+    rewards = [{"reward_id": "r-fairy", "title": "Fairy", "gamemode": "fairy"},
+               {"reward_id": "r-surv", "title": "Play", "gamemode": "survival"}]
+    cfg = _write_config(make_app.cfg_path, make_app.db_path, enabled, rewards)
+    cfg["twitch"].update(client_id="id", access_token="tok", refresh_token="r",
+                         broadcaster_id="b")
+    with open(make_app.cfg_path, "w", encoding="utf-8") as f:
+        yaml.dump(cfg, f, allow_unicode=True)
+    client, amp = make_app(write=False)
+    twitch = _FakeTwitch.instances[-1]
+    assert twitch.kwargs["rewards"] == {"r-fairy": "fairy", "r-surv": "survival"}
+    on_redemption = twitch.kwargs["on_redemption"]
+
+    assert on_redemption("Fae", "fairy")
+    assert on_redemption("Steve", "survival")
+    assert not on_redemption("bad name", "fairy")
+    roles = {p["username"]: p["role"] for p in client.get("/whitelist").get_json()["players"]}
+    if enabled:
+        assert roles == {"Fae": "fairy", "Steve": "survival"}
+        assert amp.commands == ["whitelist add Fae", "gamemode adventure Fae",
+                                "execute as Fae run function fairy:start",
+                                "whitelist add Steve"]
+    else:
+        # Hand-edited config with a fairy reward but the feature off: whitelist only.
+        assert roles == {"Fae": None, "Steve": "survival"}
+        assert amp.commands == ["whitelist add Fae", "whitelist add Steve"]
+
+
+def test_dashboard_shows_fairy_option_only_when_enabled(make_app):
+    client, _ = make_app(fairy_enabled=False)
+    html = client.get("/").get_data(as_text=True)
+    assert 'value="fairy"' not in html
+    assert 'id="s-fairy-enabled"' in html
+    client, _ = make_app(fairy_enabled=True)
+    client.post("/whitelist", json={"username": "Fae", "role": "fairy"})
+    html = client.get("/").get_data(as_text=True)
+    assert 'value="fairy"' in html
+    assert "role-fairy" in html
+
+
+def test_new_config_gets_fairy_defaults(tmp_path, monkeypatch):
+    monkeypatch.setattr(app_module, "AMPClient", lambda *a, **k: FakeAMP())
+    cfg_path = tmp_path / "sub" / "config.yaml"
+    # DEFAULT_CONFIG has a /config path for the DB; point it somewhere writable.
+    monkeypatch.setitem(app_module.DEFAULT_CONFIG, "database",
+                        {"path": str(tmp_path / "d.db")})
+    app_module.create_app(str(cfg_path))
+    with open(cfg_path, encoding="utf-8") as f:
+        saved = yaml.safe_load(f)
+    assert saved["fairy"] == {"enabled": False, "kick_on_expiry": True,
+                              "expiry_message": "Your fairy time is up. Thanks for visiting! ✦"}

@@ -59,12 +59,41 @@ The header shows a status icon for each connection. Twitch tokens are saved auto
 
 1. Create a channel points reward on Twitch that asks the viewer for text, for example "Enter your Minecraft username".
 2. Open **Settings → Channel Point Rewards** and click **Load Rewards**.
-3. Pick your reward and click **Add**. The new row defaults to `survival`. You can change it to `creative`, `adventure` or `spectator`.
+3. Pick your reward and click **Add**. The new row defaults to `survival`. You can change it to `creative`, `adventure` or `spectator`, or to `✦ Fairy` if the [fairy role](#fairy-role) is enabled.
 4. Click **Save Settings**.
 
 Each reward can grant a different gamemode. The gamemode applies when the player joins the server.
 
-Use the **Players** tab to add or remove people by hand. **Permanently Whitelisted** lists names on your Minecraft whitelist that Whitelister does not track, such as ones you added through the console.
+Use the **Players** tab to add or remove people by hand, optionally with a role. Each guest shows their role. **Permanently Whitelisted** lists names on your Minecraft whitelist that Whitelister does not track, such as ones you added through the console.
+
+## Fairy role
+
+An optional extra role for viewers. A **fairy** joins in adventure mode and looks like a flying allay: their own model is invisible and an allay carrying their name follows them. They fly like in creative, can't break, place, open or pick up anything, and can send you buffs, temporary lights and pings with `/trigger` commands. It runs on a data pack plus one server-side mod for flight ([Survival Fly](https://modrinth.com/mod/survival-fly)); viewers use a normal vanilla client with no mods or resource packs. Install steps, including how to lock the mod down so only fairies can fly, are in `datapack/fairy/README.md`.
+
+**Install the data pack**
+
+1. Back up your world.
+2. Download `fairy.zip` from the [releases page](https://github.com/Sweevee1/Whitelister/releases), or build it with `python tools/build_datapack.py`. The source is in [`datapack/fairy`](datapack/fairy).
+3. In AMP's file manager, upload it to `world/datapacks/`.
+4. In the console, run `reload`, then `datapack list enabled`. If it is only listed as available, run `datapack enable "file/fairy.zip"`.
+5. Tag yourself as the target for fairy powers: `tag <you> add fairy_target`.
+6. Optional: `gamerule players_sleeping_percentage 0`, so fairies don't block you from skipping the night.
+
+**Turn it on in Whitelister:** **Settings → Fairy role → Enable**, save, then set a reward's role to `✦ Fairy`.
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `fairy.enabled` | `false` | Off by default, so servers without the data pack never get fairy commands |
+| `fairy.kick_on_expiry` | `true` | Kick the fairy when their time runs out |
+| `fairy.expiry_message` | `Your fairy time is up. Thanks for visiting! ✦` | Kick reason (one line, max 200 characters) |
+
+What Whitelister sends to the console:
+
+- **A fairy joins** (every join while their time lasts): `gamemode adventure <name>`, then `execute as <name> run function fairy:start`.
+- **Anyone else joins** (fairy role enabled): `execute as <name> run function fairy:end`. This cleans up if they were a fairy before. It does nothing for normal players. Reward gamemodes still apply on first join as before.
+- **A fairy's time runs out, or you remove them:** `execute as <name> run function fairy:end`, then `kick <name> <message>` (if enabled), then `whitelist remove <name>`.
+
+Roles are stored in the database, so a restart doesn't forget who is a fairy. The data pack's own [README](datapack/fairy/README.md) covers controls, powers, tuning and side effects. For example, fairies still count as players for mob spawning and pressure plates.
 
 ## Settings
 
@@ -76,18 +105,19 @@ Whitelister saves settings to `/config/config.yaml`. Restart the container after
 | Expiry Check Interval | 60 seconds | Yes |
 | Secret Token | empty | Yes |
 | Log Level, Log File | `INFO`, none | Yes |
+| Fairy role (enabled, kick, message) | off, kick, see above | No |
 
 If you set a **Secret Token**, `POST /whitelist` requires `Authorization: Bearer <token>`.
 
 ## API
 
-Add a player. `duration_seconds` is optional (minimum 60). Usernames are 3-16 letters, numbers or underscores.
+Add a player. `duration_seconds` is optional (minimum 60). `role` is optional: `survival`, `creative`, `adventure` or `spectator` (applied on their first join), or `fairy` (only when the fairy role is enabled). If you leave `role` out, the player keeps their current role, so you can just extend their time. Usernames are 3-16 letters, numbers or underscores.
 
 ```bash
 curl -k -X POST https://YOUR-SERVER-IP:8765/whitelist \
   -H "Authorization: Bearer YOUR-TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"username": "Steve", "duration_seconds": 3600}'
+  -d '{"username": "Steve", "duration_seconds": 3600, "role": "survival"}'
 ```
 
 `-k` skips the check for the self-signed certificate. Leave the `Authorization` header out if you have no Secret Token.
@@ -106,3 +136,12 @@ venv\Scripts\flask --app "whitelister.app:create_app()" run --port 8765
 ```
 
 The dev server runs plain HTTP. To test expiry quickly, set `whitelist_duration_seconds: 10` and `expiry_check_interval_seconds: 5` in `config.dev.yaml`.
+
+Run the tests with:
+
+```powershell
+venv\Scripts\pip install -r requirements-dev.txt
+venv\Scripts\python -m pytest
+```
+
+To try the fairy role without AMP, run a throwaway local server with RCON enabled and point `amp.url` at the dev-only RCON shim: `venv\Scripts\python tools/fake_amp.py --server-dir <server folder> --rcon-port <port> --rcon-password <password>`. It listens on `http://127.0.0.1:8090`. `python tools/build_datapack.py --check` validates the data pack.

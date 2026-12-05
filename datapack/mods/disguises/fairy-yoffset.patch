@@ -1,0 +1,156 @@
+diff --git a/src/main/java/com/coffee/disguises/DisguisesConfig.java b/src/main/java/com/coffee/disguises/DisguisesConfig.java
+index 295ac5e..0a21b6f 100644
+--- a/src/main/java/com/coffee/disguises/DisguisesConfig.java
++++ b/src/main/java/com/coffee/disguises/DisguisesConfig.java
+@@ -62,6 +62,14 @@ public class DisguisesConfig {
+     /** When a disguised entity is vanished from an observer, send them nothing (no disguise, no real entity) */
+     public boolean vanishedEntitiesHidden = true;
+ 
++    // ---- Height offset ----
++    /**
++     * Raise (or lower) a disguise above its real position, in blocks, per disguise
++     * entity type, e.g. {"minecraft:allay": 1.0}. Only what other players see moves;
++     * the real entity and its hitbox stay where they are.
++     */
++    public java.util.Map<String, Double> disguiseYOffsets = new java.util.HashMap<>();
++
+     // ---- Equipment ----
+     /** Whether to show the real entity's equipment through the disguise */
+     public boolean showEquipmentThroughDisguise = false;
+diff --git a/src/main/java/com/coffee/disguises/mixin/EntityDataUpdateMixin.java b/src/main/java/com/coffee/disguises/mixin/EntityDataUpdateMixin.java
+index c504e26..4aed604 100644
+--- a/src/main/java/com/coffee/disguises/mixin/EntityDataUpdateMixin.java
++++ b/src/main/java/com/coffee/disguises/mixin/EntityDataUpdateMixin.java
+@@ -248,6 +248,56 @@ public abstract class EntityDataUpdateMixin {
+             return;
+         }
+ 
++        // ── Absolute positions with a disguise height offset (disguiseYOffsets) ──
++        // Relative moves need nothing; the spawn packet already carries the offset.
++        if (packet instanceof net.minecraft.network.protocol.game.ClientboundEntityPositionSyncPacket
++                || packet instanceof net.minecraft.network.protocol.game.ClientboundTeleportEntityPacket) {
++            if (Boolean.TRUE.equals(com.coffee.disguises.packet.PacketInterceptor.SENDING_Y_OFFSET.get())) return;
++            int id = packet instanceof net.minecraft.network.protocol.game.ClientboundEntityPositionSyncPacket sp0
++                    ? sp0.id() : ((net.minecraft.network.protocol.game.ClientboundTeleportEntityPacket) packet).id();
++            Entity posEntity = serverLevel.getEntity(id);
++            if (posEntity == null || posEntity == observer) return;
++            if (posEntity instanceof ServerPlayer sp1 && sp1.isSpectator()) return;
++            Disguise posDis = DisguiseManager.INSTANCE.getDisguiseForObserver(posEntity, observer.getUUID());
++            if (posDis == null) posDis = DisguiseManager.INSTANCE.getDisguise(posEntity);
++            double yOff = com.coffee.disguises.packet.PacketInterceptor.yOffsetFor(posDis);
++            if (yOff == 0.0) return;
++            Packet<?> shifted;
++            if (packet instanceof net.minecraft.network.protocol.game.ClientboundEntityPositionSyncPacket sp) {
++                net.minecraft.world.entity.PositionPath path = sp.position();
++                net.minecraft.world.phys.Vec3 up = new net.minecraft.world.phys.Vec3(0, yOff, 0);
++                net.minecraft.world.entity.PositionPath moved;
++                if (path instanceof net.minecraft.world.entity.PositionPath.Stepped st) {
++                    java.util.List<net.minecraft.world.entity.PositionStep> steps = new java.util.ArrayList<>();
++                    for (net.minecraft.world.entity.PositionStep step : st.steps()) {
++                        steps.add(new net.minecraft.world.entity.PositionStep(step.position().add(up), step.tickOffset()));
++                    }
++                    moved = new net.minecraft.world.entity.PositionPath.Stepped(st.endPosition().add(up), steps);
++                } else {
++                    moved = net.minecraft.world.entity.PositionPath.of(path.endPosition().add(up));
++                }
++                shifted = new net.minecraft.network.protocol.game.ClientboundEntityPositionSyncPacket(
++                        sp.id(), moved, sp.yRot(), sp.xRot(), sp.onGround());
++            } else {
++                net.minecraft.network.protocol.game.ClientboundTeleportEntityPacket tp =
++                        (net.minecraft.network.protocol.game.ClientboundTeleportEntityPacket) packet;
++                if (tp.relatives().contains(net.minecraft.world.entity.Relative.Y)) return;
++                net.minecraft.world.entity.PositionMoveRotation c = tp.change();
++                shifted = new net.minecraft.network.protocol.game.ClientboundTeleportEntityPacket(tp.id(),
++                        new net.minecraft.world.entity.PositionMoveRotation(
++                                c.position().add(0, yOff, 0), c.deltaMovement(), c.yRot(), c.xRot()),
++                        tp.relatives(), tp.onGround());
++            }
++            ci.cancel();
++            com.coffee.disguises.packet.PacketInterceptor.SENDING_Y_OFFSET.set(true);
++            try {
++                observer.connection.send(shifted);
++            } finally {
++                com.coffee.disguises.packet.PacketInterceptor.SENDING_Y_OFFSET.set(false);
++            }
++            return;
++        }
++
+         // ── ClientboundMoveEntityPacket / ClientboundRotateHeadPacket (Ender Dragon) ──
+         // The EnderDragon model's "forward" direction is 180° off from standard entity
+         // convention. The renderer reads yRot from DragonFlightHistory which accumulates
+@@ -382,11 +432,31 @@ public abstract class EntityDataUpdateMixin {
+ 
+         List<SynchedEntityData.DataValue<?>> items = dataPacket.packedItems();
+ 
++        // The invisible bit (0x20) of the shared flags follows the disguise, not
++        // the real entity, so an invisible player still shows their disguise.
++        boolean flagsFixed = false;
++        boolean spectating = entity instanceof ServerPlayer sp2 && sp2.isSpectator();
++        boolean wantInvisible = disguise.getWatcher().isInvisible();
++        List<SynchedEntityData.DataValue<?>> fixedItems = new java.util.ArrayList<>(items.size());
++        for (SynchedEntityData.DataValue<?> v : items) {
++            if (!spectating && v.id() == 0 && v.value() instanceof Byte b) {
++                byte nb = (byte) ((b & ~0x20) | (wantInvisible ? 0x20 : 0));
++                if (nb != b) {
++                    fixedItems.add(new SynchedEntityData.DataValue<>(0,
++                            net.minecraft.network.syncher.EntityDataSerializers.BYTE, nb));
++                    flagsFixed = true;
++                    continue;
++                }
++            }
++            fixedItems.add(v);
++        }
++        items = fixedItems;
++
+         // If every value is already within the safe range this packet either
+         // came from our own re-send path (pendingDataResend) or is a routine
+         // base/living-entity update — pass straight through.
+         boolean allSafe = items.stream().allMatch(v -> v.id() <= maxSafeId);
+-        if (allSafe) return;
++        if (allSafe && !flagsFixed) return;
+ 
+         // Strip anything above the safe ceiling and re-send the clean subset.
+         List<SynchedEntityData.DataValue<?>> filtered = items.stream()
+diff --git a/src/main/java/com/coffee/disguises/packet/PacketInterceptor.java b/src/main/java/com/coffee/disguises/packet/PacketInterceptor.java
+index 09572b6..68f6de1 100644
+--- a/src/main/java/com/coffee/disguises/packet/PacketInterceptor.java
++++ b/src/main/java/com/coffee/disguises/packet/PacketInterceptor.java
+@@ -86,6 +86,9 @@ public class PacketInterceptor {
+      * the Ender Dragon 180° yRot offset applied.  Prevents the mixin from intercepting
+      * its own re-sent packet and recursing infinitely (→ StackOverflowError).
+      */
++    /** Set while re-sending a position packet with the disguise height offset. */
++    public static final ThreadLocal<Boolean> SENDING_Y_OFFSET = ThreadLocal.withInitial(() -> false);
++
+     public static final ThreadLocal<Boolean> SENDING_DRAGON_ROTATION =
+             ThreadLocal.withInitial(() -> false);
+ 
+@@ -655,15 +658,27 @@ public class PacketInterceptor {
+     // Spawn helpers
+     // =========================================================================
+ 
++    /** Configured height offset for this disguise type (0 if none). */
++    public static double yOffsetFor(Disguise disguise) {
++        if (disguise == null || DisguisesMod.CONFIG.disguiseYOffsets == null
++                || DisguisesMod.CONFIG.disguiseYOffsets.isEmpty()) return 0.0;
++        if (disguise.getType().isInanimate() || disguise.getType() == DisguiseType.PLAYER) return 0.0;
++        net.minecraft.resources.Identifier key = net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE
++                .getKey(disguise.getType().getEntityType());
++        Double off = key == null ? null : DisguisesMod.CONFIG.disguiseYOffsets.get(key.toString());
++        return off == null ? 0.0 : off;
++    }
++
+     private static void sendMobDisguiseSpawn(ServerPlayer observer, Entity entity,
+                                              Disguise disguise) {
+         Vec3 vel = entity.getDeltaMovement();
++        double yOff = yOffsetFor(disguise);
+         // Ender Dragon model forward direction is 180° off from standard convention.
+         // Offset yRot and yHeadRot by 180° so the client sees the dragon facing correctly.
+         boolean isEnderDragon = disguise.getType() == DisguiseType.ENDER_DRAGON;
+         observer.connection.send(new ClientboundAddEntityPacket(
+                 entity.getId(), entity.getUUID(),
+-                entity.getX(), entity.getY(), entity.getZ(),
++                entity.getX(), entity.getY() + yOff, entity.getZ(),
+                 entity.getXRot(),
+                 isEnderDragon ? entity.getYRot() + 180.0f : entity.getYRot(),
+                 disguise.getType().getEntityType(),

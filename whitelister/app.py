@@ -1,7 +1,6 @@
 import logging
 import logging.handlers
 import os
-import re
 import threading
 import time
 from datetime import datetime, timezone
@@ -9,9 +8,25 @@ from datetime import datetime, timezone
 import yaml
 from flask import Flask, jsonify, redirect, render_template, request
 
-from .amp_client import AMPAuthError, AMPCommandError, AMPClient, GAMEMODES
+from .amp_client import (
+    FAIRY_ROLE,
+    GAMEMODES,
+    ROLES,
+    USERNAME_RE,
+    AMPAuthError,
+    AMPClient,
+    AMPCommandError,
+)
 from .amp_console_watcher import start_console_watcher
-from .database import delete_entry, get_all_entries, init_db, upsert_entry
+from .database import delete_entry, get_all_entries, get_role, init_db, upsert_entry
+from .fairy import (
+    DEFAULT_FAIRY_CONFIG,
+    end_fairy,
+    end_for_removal,
+    fairy_config,
+    start_fairy,
+    validate_fairy_section,
+)
 from .scheduler import start_expiry_thread
 from .twitch_client import (
     TwitchEventSubClient,
@@ -21,7 +36,10 @@ from .twitch_client import (
     get_rewards,
 )
 
-USERNAME_RE = re.compile(r"^[a-zA-Z0-9_]{3,16}$")
+FAIRY_DISABLED_MSG = (
+    "the fairy role is disabled - enable it in Settings -> Fairy role "
+    "(and install the fairy datapack) first"
+)
 
 
 def _build_rewards_map(twitch_cfg: dict) -> dict:
@@ -56,7 +74,7 @@ def _restore_whitelist(conn, amp_client: AMPClient, db_lock: threading.Lock) -> 
     with db_lock:
         entries = get_all_entries(conn)
     now = int(time.time())
-    for username, _, expires_at in entries:
+    for username, _, expires_at, _role in entries:
         if expires_at > now:
             try:
                 amp_client.whitelist_add(username)
@@ -81,6 +99,7 @@ DEFAULT_CONFIG = {
     },
     "database": {"path": "/config/whitelist.db"},
     "logging": {"level": "INFO", "file": ""},
+    "fairy": dict(DEFAULT_FAIRY_CONFIG),
 }
 
 
@@ -89,9 +108,9 @@ def create_app(config_path: str = None) -> Flask:
         config_path = os.environ.get("CONFIG_PATH", "config.yaml")
     if not os.path.exists(config_path):
         os.makedirs(os.path.dirname(config_path), exist_ok=True)
-        with open(config_path, "w") as f:
+        with open(config_path, "w", encoding="utf-8") as f:
             yaml.dump(DEFAULT_CONFIG, f, default_flow_style=False, allow_unicode=True)
-    with open(config_path) as f:
+    with open(config_path, encoding="utf-8") as f:
         config = yaml.safe_load(f)
 
     # One-time migration: legacy single `reward_id` -> `rewards` list. An empty
@@ -108,7 +127,7 @@ def create_app(config_path: str = None) -> Flask:
             ]
         else:
             twitch_migrating.setdefault("rewards", [])
-        with open(config_path, "w") as f:
+        with open(config_path, "w", encoding="utf-8") as f:
             yaml.dump(config, f, default_flow_style=False, allow_unicode=True)
 
     _setup_logging(config)
@@ -129,12 +148,23 @@ def create_app(config_path: str = None) -> Flask:
     secret_token: str = config["service"].get("secret_token", "") or ""
     duration: int = int(config["service"]["whitelist_duration_seconds"])
 
+    def _read_config() -> dict:
+        """Fresh copy of config.yaml (settings can change at runtime)."""
+        try:
+            with open(config_path, encoding="utf-8") as f:
+                return yaml.safe_load(f) or {}
+        except Exception as e:
+            logger.warning("Could not read %s: %s", config_path, e)
+            return {}
+
     if config["amp"].get("url") and config["amp"].get("password"):
         _restore_whitelist(conn, amp, db_lock)
         start_console_watcher(amp, pending_gamemodes, pending_lock, duration,
-                               whitelist_cache, whitelist_cache_lock)
+                               whitelist_cache, whitelist_cache_lock,
+                               conn=conn, db_lock=db_lock, get_config=_read_config)
     start_expiry_thread(
-        conn, amp, db_lock, int(config["service"]["expiry_check_interval_seconds"])
+        conn, amp, db_lock, int(config["service"]["expiry_check_interval_seconds"]),
+        get_config=_read_config,
     )
 
     # Mutable container so nested functions can reassign the client reference
@@ -149,10 +179,36 @@ def create_app(config_path: str = None) -> Flask:
             cached = list(whitelist_cache)
         return [name for name in cached if name.lower() not in tracked_lower]
 
+    def _apply_role_change(username: str, old_role, new_role, now: int) -> None:
+        """Store the role for the join watcher, and switch fairy mode immediately if the
+        player happens to be online already (these commands are no-ops if offline)."""
+        if new_role in GAMEMODES:
+            # Can't apply /gamemode yet — the player was just whitelisted and may not be
+            # online. Queue it; the gamemode watcher applies it once they actually join.
+            with pending_lock:
+                pending_gamemodes[username.lower()] = (new_role, now)
+        elif new_role == FAIRY_ROLE:
+            with pending_lock:
+                pending_gamemodes.pop(username.lower(), None)
+        fcfg = fairy_config(_read_config())
+        if new_role == FAIRY_ROLE and fcfg["enabled"]:
+            try:
+                start_fairy(amp, username)
+            except (AMPAuthError, AMPCommandError) as e:
+                logger.warning("Could not start fairy for %s now (will on join): %s",
+                               username, e)
+        elif old_role == FAIRY_ROLE:
+            end_fairy(amp, username)
+
     def _whitelist_player(username: str, gamemode: str = None) -> bool:
         if not USERNAME_RE.match(username):
             logger.warning("Ignored invalid username from Twitch: %r", username)
             return False
+        role = gamemode or None
+        if role == FAIRY_ROLE and not fairy_config(_read_config())["enabled"]:
+            logger.warning("Reward grants the fairy role but it is disabled; "
+                           "whitelisting %s without a role", username)
+            role = None
         try:
             amp.whitelist_add(username)
         except (AMPAuthError, AMPCommandError) as e:
@@ -161,23 +217,35 @@ def create_app(config_path: str = None) -> Flask:
         now = int(time.time())
         expires_at = now + duration
         with db_lock:
-            upsert_entry(conn, username, now, expires_at)
+            old_role = get_role(conn, username)
+            upsert_entry(conn, username, now, expires_at, role)
         dt = datetime.fromtimestamp(expires_at, tz=timezone.utc)
-        logger.info("Whitelisted %s via Twitch until %s", username, dt.isoformat())
-        if gamemode:
-            # Can't apply /gamemode yet — the player was just whitelisted and can't be
-            # online. Queue it; the gamemode watcher applies it once they actually join.
-            with pending_lock:
-                pending_gamemodes[username.lower()] = (gamemode, now)
+        logger.info("Whitelisted %s via Twitch until %s (role: %s)",
+                    username, dt.isoformat(), role or "none")
+        _apply_role_change(username, old_role, role, now)
         return True
 
+    def _player_rows(entries, now: int) -> list:
+        players = []
+        for username, _added_at, expires_at, role in entries:
+            if expires_at > now:
+                dt = datetime.fromtimestamp(expires_at, tz=timezone.utc)
+                players.append({
+                    "username": username,
+                    "expires_at": expires_at,
+                    "expires_str": f"{dt.hour}:{dt.minute:02d} UTC",
+                    "role": role,
+                })
+        players.sort(key=lambda p: p["expires_at"])
+        return players
+
     def _save_twitch_tokens(access_token: str, refresh_token: str) -> None:
-        with open(config_path) as f:
+        with open(config_path, encoding="utf-8") as f:
             cfg = yaml.safe_load(f)
         cfg.setdefault("twitch", {})
         cfg["twitch"]["access_token"] = access_token
         cfg["twitch"]["refresh_token"] = refresh_token
-        with open(config_path, "w") as f:
+        with open(config_path, "w", encoding="utf-8") as f:
             yaml.dump(cfg, f, default_flow_style=False, allow_unicode=True)
 
     def _start_twitch_client(twitch_cfg: dict) -> None:
@@ -217,21 +285,13 @@ def create_app(config_path: str = None) -> Flask:
         now = int(time.time())
         with db_lock:
             entries = get_all_entries(conn)
-        players = []
-        tracked_lower = {username.lower() for username, _, _ in entries}
-        for username, added_at, expires_at in entries:
-            if expires_at > now:
-                dt = datetime.fromtimestamp(expires_at, tz=timezone.utc)
-                players.append({
-                    "username": username,
-                    "expires_at": expires_at,
-                    "expires_str": f"{dt.hour}:{dt.minute:02d} UTC",
-                })
-        players.sort(key=lambda p: p["expires_at"])
+        tracked_lower = {row[0].lower() for row in entries}
+        players = _player_rows(entries, now)
         permanent_players = _permanent_players(tracked_lower)
 
-        with open(config_path) as f:
+        with open(config_path, encoding="utf-8") as f:
             cfg = yaml.safe_load(f)
+        cfg["fairy"] = fairy_config(cfg)
 
         client = twitch_state["client"]
         twitch_status = client.status if client else "disconnected"
@@ -290,7 +350,7 @@ def create_app(config_path: str = None) -> Flask:
 
     @app.route("/settings", methods=["GET"])
     def get_settings():
-        with open(config_path) as f:
+        with open(config_path, encoding="utf-8") as f:
             cfg = yaml.safe_load(f)
         return jsonify({
             "amp": cfg.get("amp", {}),
@@ -298,6 +358,7 @@ def create_app(config_path: str = None) -> Flask:
             "logging": cfg.get("logging", {}),
             "twitch": {k: v for k, v in cfg.get("twitch", {}).items()
                        if k not in ("access_token", "refresh_token", "broadcaster_id")},
+            "fairy": fairy_config(cfg),
         })
 
     @app.route("/settings", methods=["POST"])
@@ -313,8 +374,28 @@ def create_app(config_path: str = None) -> Flask:
         except (KeyError, TypeError, AssertionError) as e:
             return jsonify({"status": "error", "message": str(e)}), 400
 
-        with open(config_path) as f:
+        with open(config_path, encoding="utf-8") as f:
             existing = yaml.safe_load(f)
+
+        # Fairy role (optional feature). Validate before touching anything else.
+        new_fairy = fairy_config(existing)
+        if "fairy" in data:
+            err = validate_fairy_section(data["fairy"])
+            if err:
+                return jsonify({"status": "error", "message": err}), 400
+            new_fairy.update(data["fairy"])
+            new_fairy = fairy_config({"fairy": new_fairy})
+        rewards_to_check = (data.get("twitch") or {}).get("rewards")
+        if rewards_to_check is None:
+            rewards_to_check = existing.get("twitch", {}).get("rewards", [])
+        if (not new_fairy["enabled"] and isinstance(rewards_to_check, list)
+                and any(isinstance(r, dict) and r.get("gamemode") == FAIRY_ROLE
+                        for r in rewards_to_check)):
+            return jsonify({
+                "status": "error",
+                "message": "a reward still grants the fairy role - change it before "
+                           "disabling the fairy role",
+            }), 400
 
         old_password = existing.get("amp", {}).get("password", "")
         existing["amp"] = data["amp"]
@@ -345,14 +426,16 @@ def create_app(config_path: str = None) -> Flask:
                 for r in rewards:
                     if not isinstance(r, dict) or not r.get("reward_id"):
                         return jsonify({"status": "error", "message": "each reward needs a reward_id"}), 400
-                    if r.get("gamemode") not in GAMEMODES:
+                    if r.get("gamemode") not in ROLES:
                         return jsonify({"status": "error", "message": f"invalid gamemode: {r.get('gamemode')!r}"}), 400
                 existing["twitch"]["rewards"] = rewards
             if twitch_state["client"]:
                 twitch_state["client"].set_rewards(
                     _build_rewards_map(existing["twitch"]))
 
-        with open(config_path, "w") as f:
+        existing["fairy"] = new_fairy
+
+        with open(config_path, "w", encoding="utf-8") as f:
             yaml.dump(existing, f, default_flow_style=False, allow_unicode=True)
 
         logger.info("Settings updated via dashboard")
@@ -365,17 +448,8 @@ def create_app(config_path: str = None) -> Flask:
         now = int(time.time())
         with db_lock:
             entries = get_all_entries(conn)
-        players = []
-        tracked_lower = {username.lower() for username, _, _ in entries}
-        for username, _, expires_at in entries:
-            if expires_at > now:
-                dt = datetime.fromtimestamp(expires_at, tz=timezone.utc)
-                players.append({
-                    "username": username,
-                    "expires_at": expires_at,
-                    "expires_str": f"{dt.hour}:{dt.minute:02d} UTC",
-                })
-        players.sort(key=lambda p: p["expires_at"])
+        tracked_lower = {row[0].lower() for row in entries}
+        players = _player_rows(entries, now)
         permanent_players = _permanent_players(tracked_lower)
         return jsonify({"players": players, "permanent_players": permanent_players})
 
@@ -397,13 +471,20 @@ def create_app(config_path: str = None) -> Flask:
                 "message": "invalid username (3-16 chars, letters/numbers/underscore only)",
             }), 400
 
-        try:
-            amp.whitelist_add(username)
-        except (AMPAuthError, AMPCommandError) as e:
-            logger.error("AMP error adding %s: %s", username, e)
-            return jsonify({"status": "error", "message": "AMP unreachable"}), 503
+        # Optional role: a gamemode (applied on first join) or "fairy". Leaving the
+        # field out keeps the player's current role (e.g. when just extending time).
+        role_given = "role" in data
+        role = data.get("role")
+        if role in ("", None):
+            role = None
+        elif role not in ROLES:
+            return jsonify({
+                "status": "error",
+                "message": f"invalid role {role!r} (one of: {', '.join(sorted(ROLES))})",
+            }), 400
+        elif role == FAIRY_ROLE and not fairy_config(_read_config())["enabled"]:
+            return jsonify({"status": "error", "message": FAIRY_DISABLED_MSG}), 400
 
-        now = int(time.time())
         custom_dur = data.get("duration_seconds")
         if custom_dur is not None:
             try:
@@ -412,22 +493,38 @@ def create_app(config_path: str = None) -> Flask:
                     raise ValueError
             except (TypeError, ValueError):
                 return jsonify({"status": "error", "message": "duration_seconds must be at least 60"}), 400
-            expires_at = now + custom_dur
-        else:
-            expires_at = now + duration
+
+        try:
+            amp.whitelist_add(username)
+        except (AMPAuthError, AMPCommandError) as e:
+            logger.error("AMP error adding %s: %s", username, e)
+            return jsonify({"status": "error", "message": "AMP unreachable"}), 503
+
+        now = int(time.time())
+        expires_at = now + (custom_dur if custom_dur is not None else duration)
         with db_lock:
-            upsert_entry(conn, username, now, expires_at)
+            old_role = get_role(conn, username)
+            if not role_given:
+                role = old_role
+            upsert_entry(conn, username, now, expires_at, role)
+        if role_given:
+            _apply_role_change(username, old_role, role, now)
 
         expires_iso = (
             datetime.fromtimestamp(expires_at, tz=timezone.utc)
             .isoformat()
             .replace("+00:00", "Z")
         )
-        logger.info("Whitelisted %s until %s", username, expires_iso)
-        return jsonify({"status": "ok", "username": username, "expires_at": expires_iso})
+        logger.info("Whitelisted %s until %s (role: %s)", username, expires_iso, role or "none")
+        return jsonify({"status": "ok", "username": username, "expires_at": expires_iso,
+                        "role": role})
 
     @app.route("/whitelist/<username>", methods=["DELETE"])
     def remove_from_whitelist(username):
+        with db_lock:
+            role = get_role(conn, username)
+        # Fairies: fairy:end (+ optional kick) first. Never raises.
+        end_for_removal(amp, username, role, _read_config())
         try:
             amp.whitelist_remove(username)
         except (AMPAuthError, AMPCommandError) as e:
@@ -457,14 +554,14 @@ def create_app(config_path: str = None) -> Flask:
                 "message": "Client ID, Client Secret and Channel Name are required",
             }), 400
 
-        with open(config_path) as f:
+        with open(config_path, encoding="utf-8") as f:
             cfg = yaml.safe_load(f)
         cfg.setdefault("twitch", {})
         cfg["twitch"]["client_id"] = client_id
         cfg["twitch"]["client_secret"] = client_secret
         cfg["twitch"]["channel_name"] = channel_name
         cfg["twitch"]["redirect_uri"] = redirect_uri
-        with open(config_path, "w") as f:
+        with open(config_path, "w", encoding="utf-8") as f:
             yaml.dump(cfg, f, default_flow_style=False, allow_unicode=True)
 
         auth_url = build_auth_url(client_id, redirect_uri)
@@ -494,7 +591,7 @@ if (window.opener) {{
         if not code:
             return _popup_html("twitch_auth_error", "No code returned by Twitch")
 
-        with open(config_path) as f:
+        with open(config_path, encoding="utf-8") as f:
             cfg = yaml.safe_load(f)
         twitch_cfg = cfg.get("twitch", {})
 
@@ -518,7 +615,7 @@ if (window.opener) {{
         cfg["twitch"]["access_token"] = tokens["access_token"]
         cfg["twitch"]["refresh_token"] = tokens["refresh_token"]
         cfg["twitch"]["broadcaster_id"] = broadcaster_id
-        with open(config_path, "w") as f:
+        with open(config_path, "w", encoding="utf-8") as f:
             yaml.dump(cfg, f, default_flow_style=False, allow_unicode=True)
 
         _start_twitch_client(cfg["twitch"])
@@ -527,7 +624,7 @@ if (window.opener) {{
     @app.route("/twitch/status")
     def twitch_status():
         client = twitch_state["client"]
-        with open(config_path) as f:
+        with open(config_path, encoding="utf-8") as f:
             cfg = yaml.safe_load(f)
         twitch_cfg = cfg.get("twitch", {})
         return jsonify({
@@ -541,7 +638,7 @@ if (window.opener) {{
         client = twitch_state["client"]
         if not client:
             return jsonify({"status": "error", "message": "Not connected to Twitch"}), 400
-        with open(config_path) as f:
+        with open(config_path, encoding="utf-8") as f:
             cfg = yaml.safe_load(f)
         twitch_cfg = cfg.get("twitch", {})
         try:
@@ -560,11 +657,11 @@ if (window.opener) {{
         if twitch_state["client"]:
             twitch_state["client"].stop()
             twitch_state["client"] = None
-        with open(config_path) as f:
+        with open(config_path, encoding="utf-8") as f:
             cfg = yaml.safe_load(f)
         for key in ("access_token", "refresh_token", "broadcaster_id"):
             cfg.get("twitch", {}).pop(key, None)
-        with open(config_path, "w") as f:
+        with open(config_path, "w", encoding="utf-8") as f:
             yaml.dump(cfg, f, default_flow_style=False, allow_unicode=True)
         logger.info("Twitch disconnected via dashboard")
         return jsonify({"status": "ok"})

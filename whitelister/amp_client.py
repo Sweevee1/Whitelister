@@ -1,4 +1,5 @@
 import logging
+import re
 import threading
 from urllib.parse import urlparse
 
@@ -7,6 +8,14 @@ import requests
 logger = logging.getLogger(__name__)
 
 GAMEMODES = {"survival", "creative", "adventure", "spectator"}
+# A reward/entry "role" is one of the vanilla gamemodes, or the optional fairy role
+# (an adventure-mode flying allay, powered by the `fairy` datapack). "fairy" is never
+# passed to /gamemode; see fairy.py for the commands it sends instead.
+FAIRY_ROLE = "fairy"
+ROLES = GAMEMODES | {FAIRY_ROLE}
+
+# Minecraft Java usernames. Anything interpolated into a console command must match.
+USERNAME_RE = re.compile(r"^[a-zA-Z0-9_]{3,16}$")
 
 
 class AMPAuthError(Exception):
@@ -245,3 +254,19 @@ class AMPClient:
         if gamemode not in GAMEMODES:
             raise ValueError(f"Invalid gamemode: {gamemode!r}")
         self.send_console_command(f"gamemode {gamemode} {username}")
+
+    def run_function_as(self, username: str, function: str) -> None:
+        """Run a datapack function as an online player (no-op in game if they're offline)."""
+        _check_username(username)
+        self.send_console_command(f"execute as {username} run function {function}")
+
+    def kick(self, username: str, reason: str = "") -> None:
+        _check_username(username)
+        # Console commands are a single line; keep the reason short and on one line.
+        reason = " ".join(str(reason or "").split())[:200]
+        self.send_console_command(f"kick {username} {reason}".rstrip())
+
+
+def _check_username(username: str) -> None:
+    if not isinstance(username, str) or not USERNAME_RE.match(username):
+        raise ValueError(f"Invalid username: {username!r}")
