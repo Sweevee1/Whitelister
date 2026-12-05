@@ -5,7 +5,8 @@
 
 Checks: every JSON file parses, pack.mcmeta has a format range, function files
 are .mcfunction, and every `function fairy:...` reference points at a file that
-exists. This catches typos before they reach a server; the server log is still
+exists (a macro reference like `fairy:item/give/$(power)` only needs some
+function under that prefix). This catches typos before they reach a server; the server log is still
 the final word (see the datapack README).
 """
 import argparse
@@ -16,7 +17,7 @@ import sys
 import zipfile
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "datapack", "fairy")
-FUNC_REF = re.compile(r"function (fairy:[a-z0-9_/]+)")
+FUNC_REF = re.compile(r"function (fairy:[a-z0-9_/]+)(\$\()?")
 
 
 def validate(root: str) -> list:
@@ -51,10 +52,13 @@ def validate(root: str) -> list:
                 for lineno, line in enumerate(open(path, encoding="utf-8"), 1):
                     if line.lstrip().startswith("#"):
                         continue
-                    for ref in FUNC_REF.findall(line):
-                        refs.append((rel, lineno, ref))
-    for rel, lineno, ref in refs:
-        if ref not in functions:
+                    for ref, macro in FUNC_REF.findall(line):
+                        refs.append((rel, lineno, ref, bool(macro)))
+    for rel, lineno, ref, macro in refs:
+        if macro:
+            if not any(f.startswith(ref) for f in functions):
+                errors.append(f"{rel}:{lineno}: no function matches {ref}$(...)")
+        elif ref not in functions:
             errors.append(f"{rel}:{lineno}: unknown function {ref}")
     return errors
 
