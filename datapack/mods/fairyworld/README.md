@@ -1,0 +1,28 @@
+# Fairy World 1.0.0
+
+A small server-side Fabric mod for Minecraft 26.3 (CC0). Players with the entity tag
+`fairy` (set by the fairy data pack) never generate chunks. What that looks like for
+them is in the data pack's README, *Where fairies can fly*.
+
+## How it works
+
+- `ChunkMapMixin` uses vanilla's switch for spectators when `spectators_generate_chunks`
+  is off: a fairy loads nothing by themselves. It also shortens their view distance.
+- `FairyWorld` gives each fairy one chunk ticket, and only while every chunk that ticket
+  loads, plus one more ring, has the status `full`. `GeneratedChunks` answers that from
+  memory or from the region files, off the server thread.
+- `Wall` sends barrier blocks for the nearby border to that fairy's client only. The real
+  world is never changed. If a fairy gets past it (lag), they are put back.
+- `/tp` and portals are checked before they load their destination.
+- It resets fairies' `time_since_rest` statistic (phantoms), and adds the allay that
+  other clients draw to the `fairies` team, so that fairies don't push players.
+
+## Build
+
+Needs JDK 25 and the folder of a Fabric 26.3 server that has been started once:
+
+```
+python tools/build_fairyworld.py --server path/to/server
+```
+
+The jar is `dist/fairyworld-1.0.0.jar`. Put it in the server's `mods/` folder.
