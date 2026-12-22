@@ -19,7 +19,8 @@ scoreboard objectives add fairy_recv_cd dummy
 scoreboard players reset #gcd fairy_timer
 scoreboard objectives add fairy_deaths deathCount
 scoreboard objectives add fairy_left minecraft.custom:minecraft.leave_game
-scoreboard objectives add fairy_rest minecraft.custom:minecraft.time_since_rest
+# (Older versions tried to stop phantoms with a score; the Fairy World mod does it.)
+scoreboard objectives remove fairy_rest
 # Right-clicks with a carrot on a stick (every ability item is one).
 scoreboard objectives add fairy_use minecraft.used:minecraft.carrot_on_a_stick
 # (Older versions moved a real allay body; the Disguises mod replaced it.)
@@ -49,9 +50,10 @@ scoreboard objectives add fairy_sparkle trigger
 team add fairies
 # Calmed hostile mobs (fairy:mob/calm) join this team too, so: name tags stay
 # visible (invisible fairies' own tags are hidden by invisibility anyway), and
-# members only push each other (fairies never push the streamer).
+# members only push each other, never the streamer. In the game's code that is
+# `pushOtherTeams`; `pushOwnTeam` does the opposite of its name.
 team modify fairies nametagVisibility always
-team modify fairies collisionRule pushOwnTeam
+team modify fairies collisionRule pushOtherTeams
 team modify fairies seeFriendlyInvisibles false
 team modify fairies deathMessageVisibility always
 # (Older versions had a team for the allay bodies.)

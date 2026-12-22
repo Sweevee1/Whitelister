@@ -5,6 +5,9 @@
 # ============================================================================
 execute unless entity @s[type=player] run return fail
 
+# In case they were still floating down from last time.
+execute if entity @s[tag=fairy_landing] run function fairy:landing/done
+
 tag @s add fairy
 execute unless score @s fairy_id matches 1.. store result score @s fairy_id run scoreboard players add #next fairy_id 1
 scoreboard players set @s fairy_left 0

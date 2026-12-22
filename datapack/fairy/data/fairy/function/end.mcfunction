@@ -1,8 +1,8 @@
 # ============================================================================
 #  fairy:end - undo everything fairy:start added.
 #  Whitelister runs:  execute as <name> run function fairy:end
-#  Safe on players who were never fairies, and safe to run twice. Leaves the
-#  gamemode alone (Whitelister handles that).
+#  Safe on players who were never fairies, and safe to run twice. A real fairy goes
+#  from adventure to survival mode and floats down to the ground.
 # ============================================================================
 execute unless entity @s[type=player] run return fail
 
@@ -14,11 +14,15 @@ execute if entity @s[tag=fairy] run function fairy:player/clear_effects
 execute if entity @s[tag=fairy] run function fairy:flight/disable
 # Allay disguise off (Disguises mod), same rule.
 execute if entity @s[tag=fairy] run function fairy:disguise/off
+# Back to a normal player, without falling to their death.
+gamemode survival @s[tag=fairy,gamemode=adventure]
+execute if entity @s[tag=fairy] run function fairy:landing/start
 
 tag @s remove fairy
 
 attribute @s minecraft:gravity modifier remove fairy:gravity
-attribute @s minecraft:fall_damage_multiplier modifier remove fairy:no_fall
+# (fairy:landing/done removes fairy:no_fall.)
+execute unless entity @s[tag=fairy_landing] run attribute @s minecraft:fall_damage_multiplier modifier remove fairy:no_fall
 attribute @s minecraft:block_interaction_range modifier remove fairy:no_block_reach
 attribute @s minecraft:entity_interaction_range modifier remove fairy:no_entity_reach
 attribute @s minecraft:knockback_resistance modifier remove fairy:no_knockback

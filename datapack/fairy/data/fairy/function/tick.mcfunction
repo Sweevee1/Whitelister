@@ -8,4 +8,7 @@ scoreboard players operation #sec fairy_tmp = #tick fairy_tmp
 scoreboard players operation #sec fairy_tmp %= #20 fairy_cfg
 execute if score #sec fairy_tmp matches 0 run function fairy:second
 
+# Ex-fairies on their way down.
+execute as @a[tag=fairy_landing] at @s run function fairy:landing/tick
+
 execute if entity @a[tag=fairy,limit=1] run function fairy:active
