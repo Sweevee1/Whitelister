@@ -88,7 +88,6 @@ It runs on a data pack plus three server-side Fabric mods: [Survival Fly](https:
 | --- | --- | --- |
 | `fairy.enabled` | `false` | Off by default, so servers without the data pack never get fairy commands |
 | `fairy.kick_on_expiry` | `true` | Kick the fairy when their time runs out |
-| `fairy.view_distance` | `18` | The most chunks a fairy sees (3-32). They also never see more than the server's own `view-distance` minus 2, and stop 2 chunks further than they see from ungenerated land |
 | `fairy.expiry_message` | `Your fairy time is up. Thanks for visiting! ✦` | Kick reason (one line, max 200 characters) |
 
 What Whitelister sends to the console:

@@ -34,7 +34,6 @@ from .fairy import (
     end_fairy,
     end_for_removal,
     fairy_config,
-    send_view_distance,
     start_fairy,
     validate_fairy_section,
 )
@@ -232,7 +231,7 @@ def create_app(config_path: str = None) -> Flask:
             with db_lock:
                 set_needs_cleanup(conn, username, True)
             try:
-                start_fairy(amp, username, store.read())
+                start_fairy(amp, username)
             except (AMPAuthError, AMPCommandError) as e:
                 logger.warning("Could not start fairy for %s, will try again: %s", username, e)
                 retry_joins.add(username)
@@ -414,15 +413,7 @@ def create_app(config_path: str = None) -> Flask:
     @app.route("/settings", methods=["POST"])
     def save_settings():
         with store.lock:
-            result = _save_settings()
-        # After letting go of the lock: a slow AMP must not hold up joins and expiries.
-        cfg = store.read()
-        if not isinstance(result, tuple) and fairy_config(cfg)["enabled"]:  # tuple = error
-            try:
-                send_view_distance(amp, cfg)
-            except (AMPAuthError, AMPCommandError) as e:
-                logger.warning("Fairy view distance not sent, the next fairy start will: %s", e)
-        return result
+            return _save_settings()
 
     def _save_settings():
         data = request.get_json(silent=True)

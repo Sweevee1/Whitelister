@@ -4,8 +4,7 @@ A fairy is an adventure-mode viewer who looks and flies like an allay. All the
 in-game behaviour lives in the `fairy` datapack (datapack/fairy in this repo);
 Whitelister only switches it on and off at the right times:
 
-  on every join (while the entry is active):  fairyworld view-distance <chunks>
-                                               gamemode adventure <name>
+  on every join (while the entry is active):  gamemode adventure <name>
                                                execute as <name> run function fairy:start
   on expiry / manual removal:                  execute as <name> run function fairy:end
                                                kick <name> <message>   (if configured)
@@ -22,14 +21,10 @@ from .amp_client import FAIRY_ROLE, USERNAME_RE, AMPAuthError, AMPCommandError
 logger = logging.getLogger(__name__)
 
 DEFAULT_EXPIRY_MESSAGE = "Your fairy time is up. Thanks for visiting! ✦"
-# Chunks. The Fairy World mod's own limits; it also stays below the server's view distance.
-MIN_VIEW_DISTANCE, MAX_VIEW_DISTANCE = 3, 32
-DEFAULT_VIEW_DISTANCE = 18
 DEFAULT_FAIRY_CONFIG = {
     "enabled": False,
     "kick_on_expiry": True,
     "expiry_message": DEFAULT_EXPIRY_MESSAGE,
-    "view_distance": DEFAULT_VIEW_DISTANCE,
 }
 
 
@@ -41,13 +36,7 @@ def fairy_config(cfg: dict) -> dict:
     merged["enabled"] = bool(merged["enabled"])
     merged["kick_on_expiry"] = bool(merged["kick_on_expiry"])
     merged["expiry_message"] = str(merged["expiry_message"] or "")
-    if not _view_distance_ok(merged["view_distance"]):  # config.yaml edited by hand
-        merged["view_distance"] = DEFAULT_VIEW_DISTANCE
     return merged
-
-
-def _view_distance_ok(value) -> bool:
-    return type(value) is int and MIN_VIEW_DISTANCE <= value <= MAX_VIEW_DISTANCE
 
 
 def validate_fairy_section(section) -> str:
@@ -58,9 +47,6 @@ def validate_fairy_section(section) -> str:
         return "fairy.enabled must be true or false"
     if "kick_on_expiry" in section and not isinstance(section["kick_on_expiry"], bool):
         return "fairy.kick_on_expiry must be true or false"
-    if "view_distance" in section and not _view_distance_ok(section["view_distance"]):
-        return (f"fairy.view_distance must be a whole number from {MIN_VIEW_DISTANCE} "
-                f"to {MAX_VIEW_DISTANCE}")
     msg = section.get("expiry_message", "")
     if not isinstance(msg, str):
         return "fairy.expiry_message must be text"
@@ -76,17 +62,10 @@ def _valid(username: str) -> bool:
     return False
 
 
-def send_view_distance(amp_client, cfg: dict) -> None:
-    """Tell the Fairy World mod how far fairies may see. Raises AMP errors."""
-    amp_client.send_console_command(
-        f"fairyworld view-distance {fairy_config(cfg)['view_distance']}")
-
-
-def start_fairy(amp_client, username: str, cfg: dict) -> bool:
+def start_fairy(amp_client, username: str) -> bool:
     """Make an online player a fairy. Raises AMP errors (caller decides)."""
     if not _valid(username):
         return False
-    send_view_distance(amp_client, cfg)  # every time: the server may have been reinstalled
     amp_client.send_console_command(f"gamemode adventure {username}")
     amp_client.run_function_as(username, "fairy:start")
     logger.info("Fairy started for %s", username)

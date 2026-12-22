@@ -58,5 +58,4 @@ logging:
 fairy:
   enabled: false
   kick_on_expiry: true
-  view_distance: 18  # most chunks a fairy sees (3-32), and at most the server's view distance - 2
   expiry_message: "Your fairy time is up. Thanks for visiting! ✦"

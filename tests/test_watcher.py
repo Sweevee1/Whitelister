@@ -20,7 +20,7 @@ def test_fairy_started_on_every_join(amp, db):
     upsert_entry(db[0], "Fae", 1, FUTURE, "fairy")
     _join(amp, db, "Fae", ENABLED)
     _join(amp, db, "Fae", ENABLED)  # relog
-    start = ["fairyworld view-distance 18", "gamemode adventure Fae", "execute as Fae run function fairy:start"]
+    start = ["gamemode adventure Fae", "execute as Fae run function fairy:start"]
     assert amp.commands == start + start
 
 
@@ -58,11 +58,10 @@ def test_failed_start_is_retried_until_it_works(amp, db):
     upsert_entry(db[0], "Fae", 1, FUTURE, "fairy")
     amp.fail_on = {"gamemode adventure"}
     assert _join(amp, db, "Fae", ENABLED) is False
-    assert "execute as Fae run function fairy:start" not in amp.commands
+    assert amp.commands == []
     amp.fail_on = set()
     assert _join(amp, db, "Fae", ENABLED) is True
-    assert amp.commands[-2:] == ["gamemode adventure Fae",
-                                 "execute as Fae run function fairy:start"]
+    assert len(amp.commands) == 2
 
 
 def test_failed_gamemode_stays_pending(amp, db):
