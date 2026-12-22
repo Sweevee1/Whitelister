@@ -700,6 +700,12 @@
                                    value="{{ config.fairy.expiry_message }}">
                             <div class="field-hint">Shown as the kick reason when a fairy's time runs out.</div>
                         </div>
+                        <div class="field">
+                            <label for="s-fairy-view">View distance (chunks)</label>
+                            <input type="number" id="s-fairy-view" min="3" max="32" step="1"
+                                   value="{{ config.fairy.view_distance }}">
+                            <div class="field-hint">The most chunks a fairy sees, 3 to 32. It is also at most the server's own <code>view-distance</code> minus 2. Fairies never generate new chunks: they stop 2 chunks further than they can see from unexplored land.</div>
+                        </div>
                     </div>
                 </div>
 
@@ -1282,6 +1288,7 @@
                     enabled:        document.getElementById('s-fairy-enabled').checked,
                     kick_on_expiry: document.getElementById('s-fairy-kick').checked,
                     expiry_message: document.getElementById('s-fairy-message').value.trim(),
+                    view_distance:  Number(document.getElementById('s-fairy-view').value),
                 },
             };
             try {

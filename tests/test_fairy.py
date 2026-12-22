@@ -12,8 +12,9 @@ from whitelister.fairy import (
 
 
 def test_start_sequence(amp):
-    assert start_fairy(amp, "Fae_1")
+    assert start_fairy(amp, "Fae_1", {"fairy": {"view_distance": 12}})
     assert amp.commands == [
+        "fairyworld view-distance 12",
         "gamemode adventure Fae_1",
         "execute as Fae_1 run function fairy:start",
     ]
@@ -47,7 +48,7 @@ def test_kick_default_message(amp):
 
 @pytest.mark.parametrize("bad", ["a b", "x;stop", "ab", "toolongusername_123", "@a", ""])
 def test_invalid_usernames_never_reach_console(amp, bad):
-    assert not start_fairy(amp, bad)
+    assert not start_fairy(amp, bad, {})
     assert not end_fairy(amp, bad, kick=True)
     cleanup_non_fairy(amp, bad)
     assert amp.commands == []
@@ -69,9 +70,10 @@ def test_end_for_removal_only_for_fairies(amp):
 
 def test_fairy_config_defaults():
     cfg = fairy_config({})
-    assert cfg == {"enabled": False, "kick_on_expiry": True,
+    assert cfg == {"enabled": False, "kick_on_expiry": True, "view_distance": 18,
                    "expiry_message": DEFAULT_EXPIRY_MESSAGE}
     assert fairy_config({"fairy": {"enabled": True, "junk": 1}})["enabled"] is True
+    assert fairy_config({"fairy": {"view_distance": "far"}})["view_distance"] == 18
 
 
 def test_validate_fairy_section():

@@ -88,6 +88,7 @@ def test_post_fairy_persists_role_and_starts(make_app):
     assert res.get_json()["role"] == "fairy"
     assert amp.commands == [
         "whitelist add Fae",
+        "fairyworld view-distance 18",
         "gamemode adventure Fae",  # harmless if offline; immediate if online
         "execute as Fae run function fairy:start",
     ]
@@ -220,7 +221,7 @@ def test_twitch_redemption_paths(make_app, monkeypatch, enabled):
     roles = {p["username"]: p["role"] for p in client.get("/whitelist").get_json()["players"]}
     if enabled:
         assert roles == {"Fae": "fairy", "Steve": "survival"}
-        assert amp.commands == ["whitelist add Fae", "gamemode adventure Fae",
+        assert amp.commands == ["whitelist add Fae", "fairyworld view-distance 18", "gamemode adventure Fae",
                                 "execute as Fae run function fairy:start",
                                 "whitelist add Steve"]
     else:
@@ -250,7 +251,7 @@ def test_new_config_gets_fairy_defaults(tmp_path, monkeypatch):
     app_module.create_app(str(cfg_path))
     with open(cfg_path, encoding="utf-8") as f:
         saved = yaml.safe_load(f)
-    assert saved["fairy"] == {"enabled": False, "kick_on_expiry": True,
+    assert saved["fairy"] == {"enabled": False, "kick_on_expiry": True, "view_distance": 18,
                               "expiry_message": "Your fairy time is up. Thanks for visiting! ✦"}
 
 
@@ -344,3 +345,27 @@ def test_failed_fairy_start_is_queued_for_retry(make_app):
     amp.fail_on = {"fairy:start"}
     client.post("/whitelist", json={"username": "Fae", "role": "fairy"})
     assert make_app.state["retry_joins"].snapshot() == ["Fae"]
+
+
+def test_settings_view_distance_saved_and_sent(make_app):
+    client, amp = make_app(fairy_enabled=True)
+    payload = _settings_payload(True)
+    payload["fairy"]["view_distance"] = 10
+    assert client.post("/settings", json=payload).status_code == 200
+    assert client.get("/settings").get_json()["fairy"]["view_distance"] == 10
+    assert amp.commands == ["fairyworld view-distance 10"]
+    for bad in (2, 33, "10", 10.5, True, None):
+        payload["fairy"]["view_distance"] = bad
+        assert client.post("/settings", json=payload).status_code == 400
+
+
+def test_settings_saved_while_server_is_down(make_app):
+    client, amp = make_app(fairy_enabled=True)
+    amp.fail_on = {"fairyworld"}
+    assert client.post("/settings", json=_settings_payload(True)).status_code == 200
+
+
+def test_settings_sends_nothing_when_fairy_disabled(make_app):
+    client, amp = make_app(fairy_enabled=False)
+    assert client.post("/settings", json=_settings_payload(False)).status_code == 200
+    assert amp.commands == []

@@ -152,7 +152,8 @@ def handle_join(name: str, amp_client: AMPClient, conn, db_lock: threading.Lock,
     """
     now = int(time.time())
     try:
-        fcfg = fairy_config(get_config())
+        cfg = get_config()
+        fcfg = fairy_config(cfg)
         with db_lock:
             role = get_active_role(conn, name, now)
             gamemode = get_pending_gamemode(conn, name, now)
@@ -161,7 +162,7 @@ def handle_join(name: str, amp_client: AMPClient, conn, db_lock: threading.Lock,
         if role == FAIRY_ROLE and fcfg["enabled"]:
             with db_lock:
                 set_needs_cleanup(conn, name, True)
-            start_fairy(amp_client, name)
+            start_fairy(amp_client, name, cfg)
             return True
         if role == FAIRY_ROLE:
             logger.warning(
