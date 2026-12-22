@@ -15,7 +15,7 @@ FAIRY_ROLE = "fairy"
 ROLES = GAMEMODES | {FAIRY_ROLE}
 
 # Minecraft Java usernames. Anything interpolated into a console command must match.
-USERNAME_RE = re.compile(r"^[a-zA-Z0-9_]{3,16}$")
+USERNAME_RE = re.compile(r"^[a-zA-Z0-9_]{3,16}\Z")
 
 
 class AMPAuthError(Exception):

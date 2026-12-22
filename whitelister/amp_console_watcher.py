@@ -3,8 +3,14 @@ import re
 import threading
 import time
 
-from .amp_client import FAIRY_ROLE, AMPAuthError, AMPClient, AMPCommandError
-from .database import get_active_role
+from .amp_client import FAIRY_ROLE, GAMEMODES, AMPAuthError, AMPClient, AMPCommandError
+from .database import (
+    clear_pending_gamemode,
+    get_active_role,
+    get_pending_gamemode,
+    needs_cleanup,
+    set_needs_cleanup,
+)
 from .fairy import cleanup_non_fairy, fairy_config, start_fairy
 
 logger = logging.getLogger(__name__)
@@ -13,34 +19,55 @@ POLL_INTERVAL_SECONDS = 5
 WHITELIST_REFRESH_INTERVAL_SECONDS = 60
 
 # Vanilla/Spigot/Paper log a line like "[12:34:56] [Server thread/INFO]: Notch joined the game"
-# regardless of AMP version — match the trailing "<name> joined the game" rather than the
-# full line. Confirmed live against a real AMP instance that ConsoleEntries' `Contents` field
-# is already the clean message text with no timestamp/thread prefix baked in, but keep the
-# defensive .search() (not .match()) anyway in case other AMP versions differ.
-_JOIN_RE = re.compile(r"([a-zA-Z0-9_]{3,16}) joined the game")
+# regardless of AMP version. Confirmed live against a real AMP instance that ConsoleEntries'
+# `Contents` field is already the clean message text with no timestamp/thread prefix baked in,
+# but allow the log prefix anyway in case other AMP versions differ. Nothing else may come
+# first: chat is logged as "<Name> text", so players can't fake these lines.
+_PREFIX = r"^(?:(?:\[[^\]]*\]\s*)+:\s*)?"
+_JOIN_RE = re.compile(_PREFIX + r"([a-zA-Z0-9_]{3,16}) joined the game")
 
 # Confirmed live: "whitelist list" responds with e.g.
 # "There are 5 whitelisted player(s): Name1, Name2, Name3". The zero-player phrasing
 # ("There are no whitelisted players") wasn't observed live — handled defensively below.
-_WHITELIST_LIST_RE = re.compile(r"There are \d+ whitelisted player\(s\): (.+)")
-_WHITELIST_EMPTY_RE = re.compile(r"There are no whitelisted players", re.IGNORECASE)
+_WHITELIST_LIST_RE = re.compile(_PREFIX + r"There are \d+ whitelisted player\(s\): (.+)")
+_WHITELIST_EMPTY_RE = re.compile(_PREFIX + r"There are no whitelisted players", re.IGNORECASE)
+
+
+class RetryNames:
+    """Players whose join commands failed; the watcher tries them again every poll."""
+
+    def __init__(self):
+        self._names = {}  # lower-case name -> name
+        self._lock = threading.Lock()
+
+    def add(self, name: str) -> None:
+        with self._lock:
+            self._names[name.lower()] = name
+
+    def discard(self, name: str) -> None:
+        with self._lock:
+            self._names.pop(name.lower(), None)
+
+    def snapshot(self) -> list:
+        with self._lock:
+            return list(self._names.values())
 
 
 def start_console_watcher(
     amp_client: AMPClient,
-    pending_gamemodes: dict,
-    pending_lock: threading.Lock,
-    whitelist_duration_seconds: int,
+    retry_joins: "RetryNames",
     whitelist_cache: list,
     whitelist_cache_lock: threading.Lock,
-    conn=None,
-    db_lock: threading.Lock = None,
-    get_config=None,
+    whitelist_loaded: threading.Event,
+    conn,
+    db_lock: threading.Lock,
+    get_config,
+    ops_lock,
 ) -> threading.Thread:
     thread = threading.Thread(
         target=_watch_loop,
-        args=(amp_client, pending_gamemodes, pending_lock, whitelist_duration_seconds,
-              whitelist_cache, whitelist_cache_lock, conn, db_lock, get_config),
+        args=(amp_client, retry_joins, whitelist_cache, whitelist_cache_lock,
+              whitelist_loaded, conn, db_lock, get_config, ops_lock),
         daemon=True,
         name="whitelister-amp-console-watcher",
     )
@@ -51,14 +78,14 @@ def start_console_watcher(
 
 def _watch_loop(
     amp_client: AMPClient,
-    pending_gamemodes: dict,
-    pending_lock: threading.Lock,
-    whitelist_duration_seconds: int,
+    retry_joins: "RetryNames",
     whitelist_cache: list,
     whitelist_cache_lock: threading.Lock,
-    conn=None,
-    db_lock: threading.Lock = None,
-    get_config=None,
+    whitelist_loaded: threading.Event,
+    conn,
+    db_lock: threading.Lock,
+    get_config,
+    ops_lock,
 ) -> None:
     # All AMP console polling for the whole app happens in this single thread — Core/GetUpdates
     # is a since-last-poll cursor tied to the AMP session, not per-caller, so a second concurrent
@@ -89,10 +116,7 @@ def _watch_loop(
 
                 match = _JOIN_RE.search(text)
                 if match:
-                    handle_join(
-                        match.group(1), amp_client, pending_gamemodes, pending_lock,
-                        conn, db_lock, get_config,
-                    )
+                    retry_joins.add(match.group(1))  # handled below, until it works
                     continue
 
                 list_match = _WHITELIST_LIST_RE.search(text)
@@ -100,79 +124,63 @@ def _watch_loop(
                     names = [n.strip() for n in list_match.group(1).split(",") if n.strip()]
                     with whitelist_cache_lock:
                         whitelist_cache[:] = names
+                    whitelist_loaded.set()
                     logger.debug("Whitelist cache refreshed: %s", names)
                 elif _WHITELIST_EMPTY_RE.search(text):
                     with whitelist_cache_lock:
                         whitelist_cache[:] = []
+                    whitelist_loaded.set()
                     logger.debug("Whitelist cache refreshed: empty")
 
-            # Purge stale pending gamemodes — if they never joined before their whitelist
-            # itself would expire, there's nothing meaningful left to apply.
-            now = int(time.time())
-            with pending_lock:
-                stale = [
-                    key for key, (_, redeemed_at) in pending_gamemodes.items()
-                    if now - redeemed_at > whitelist_duration_seconds
-                ]
-                for key in stale:
-                    logger.info("Dropping stale pending gamemode for %s (never joined)", key)
-                    pending_gamemodes.pop(key, None)
+            for name in retry_joins.snapshot():
+                with ops_lock:
+                    if handle_join(name, amp_client, conn, db_lock, get_config):
+                        retry_joins.discard(name)
         except Exception as e:
             logger.error("Console watcher loop error: %s", e)
 
 
-def handle_join(
-    name: str,
-    amp_client: AMPClient,
-    pending_gamemodes: dict,
-    pending_lock: threading.Lock,
-    conn=None,
-    db_lock: threading.Lock = None,
-    get_config=None,
-) -> None:
-    """React to "<name> joined the game".
+def handle_join(name: str, amp_client: AMPClient, conn, db_lock: threading.Lock,
+                get_config) -> bool:
+    """React to "<name> joined the game". Returns False if it should be tried again.
 
     Fairies (role persisted in the DB) are (re)started on *every* join while their
-    entry is active. Everyone else keeps the original behaviour: a pending reward
-    gamemode is applied on their first join after redeeming. When the fairy feature is
-    enabled, non-fairies also get a harmless fairy:end first, in case they were a fairy
-    before and logged off before it ended.
+    entry is active. Everyone else gets a pending reward gamemode on their first join
+    after redeeming. Non-fairies also get a harmless fairy:end first when the feature is
+    enabled, or whenever they were a fairy before and may not have been cleaned up.
+    All of these commands are harmless if the player has left again.
     """
-    key = name.lower()
-    fcfg = fairy_config(get_config() if get_config else {})
+    now = int(time.time())
+    try:
+        fcfg = fairy_config(get_config())
+        with db_lock:
+            role = get_active_role(conn, name, now)
+            gamemode = get_pending_gamemode(conn, name, now)
+            was_fairy = needs_cleanup(conn, name)
 
-    role = None
-    if conn is not None and db_lock is not None:
-        try:
+        if role == FAIRY_ROLE and fcfg["enabled"]:
             with db_lock:
-                role = get_active_role(conn, name, int(time.time()))
-        except Exception as e:
-            logger.warning("Could not look up role for %s: %s", name, e)
-
-    if role == FAIRY_ROLE:
-        with pending_lock:
-            pending_gamemodes.pop(key, None)
-        if not fcfg["enabled"]:
+                set_needs_cleanup(conn, name, True)
+            start_fairy(amp_client, name)
+            return True
+        if role == FAIRY_ROLE:
             logger.warning(
                 "%s has the fairy role but the fairy feature is disabled; not starting it",
                 name,
             )
-            return
-        try:
-            start_fairy(amp_client, name)
-        except (AMPAuthError, AMPCommandError) as e:
-            logger.warning("Failed to start fairy for %s: %s", name, e)
-        return
 
-    if fcfg["enabled"]:
-        cleanup_non_fairy(amp_client, name)
+        if fcfg["enabled"] or was_fairy:
+            cleanup_non_fairy(amp_client, name)
+            if was_fairy:
+                with db_lock:
+                    set_needs_cleanup(conn, name, False)
 
-    with pending_lock:
-        pending = pending_gamemodes.pop(key, None)
-    if pending is not None:
-        gamemode, _redeemed_at = pending
-        try:
+        if gamemode in GAMEMODES:
             amp_client.set_gamemode(name, gamemode)
+            with db_lock:
+                clear_pending_gamemode(conn, name)
             logger.info("Applied gamemode %s to %s on join", gamemode, name)
-        except (AMPAuthError, AMPCommandError) as e:
-            logger.warning("Failed to set gamemode %s for %s: %s", gamemode, name, e)
+        return True
+    except (AMPAuthError, AMPCommandError) as e:
+        logger.warning("Join commands for %s failed, will try again: %s", name, e)
+        return False

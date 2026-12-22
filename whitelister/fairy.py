@@ -9,6 +9,8 @@ Whitelister only switches it on and off at the right times:
   on expiry / manual removal:                  execute as <name> run function fairy:end
                                                kick <name> <message>   (if configured)
 
+fairy:end also puts a real ex-fairy back in survival and lets them float down safely.
+
 The whole feature is gated by `fairy.enabled` in config.yaml, so servers without
 the datapack never receive fairy commands.
 """
@@ -94,13 +96,10 @@ def end_fairy(amp_client, username: str, *, kick: bool = False, message: str = "
 
 def cleanup_non_fairy(amp_client, username: str) -> None:
     """Sent when a non-fairy joins, in case they were a fairy before and logged off
-    before it ended. fairy:end is a no-op for players who never were fairies."""
-    if not _valid(username):
-        return
-    try:
+    before it ended. fairy:end is a no-op for players who never were fairies.
+    Raises AMP errors (the caller retries)."""
+    if _valid(username):
         amp_client.run_function_as(username, "fairy:end")
-    except (AMPAuthError, AMPCommandError) as e:
-        logger.warning("Failed to send fairy:end cleanup for %s: %s", username, e)
 
 
 def end_for_removal(amp_client, username: str, role, cfg: dict) -> None:

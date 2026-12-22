@@ -2,7 +2,7 @@ import pytest
 import yaml
 
 import whitelister.app as app_module
-from whitelister.database import get_role, init_db
+from whitelister.database import get_pending_gamemode, get_role, init_db
 
 from .conftest import FakeAMP
 
@@ -42,6 +42,8 @@ def make_app(tmp_path, monkeypatch):
             _write_config(cfg_path, db_path, fairy_enabled, rewards)
         flask_app = app_module.create_app(cfg_path)
         flask_app.testing = True
+        build.state = flask_app.extensions["whitelister"]
+        build.state["whitelist_loaded"].set()
         return flask_app.test_client(), fakes[-1]
 
     build.cfg_path = cfg_path
@@ -124,7 +126,8 @@ def test_switching_from_fairy_ends_fairy(make_app):
     client.post("/whitelist", json={"username": "Fae", "role": "fairy"})
     amp.commands.clear()
     client.post("/whitelist", json={"username": "Fae", "role": "survival"})
-    assert amp.commands == ["whitelist add Fae", "execute as Fae run function fairy:end"]
+    assert amp.commands == ["whitelist add Fae", "execute as Fae run function fairy:end",
+                            "gamemode survival Fae"]
 
 
 def test_delete_fairy_runs_end_and_kick_first(make_app):
@@ -249,3 +252,95 @@ def test_new_config_gets_fairy_defaults(tmp_path, monkeypatch):
         saved = yaml.safe_load(f)
     assert saved["fairy"] == {"enabled": False, "kick_on_expiry": True,
                               "expiry_message": "Your fairy time is up. Thanks for visiting! ✦"}
+
+
+def _twitch_app(make_app, monkeypatch, enabled=True):
+    monkeypatch.setattr(app_module, "TwitchEventSubClient", _FakeTwitch)
+    cfg = _write_config(make_app.cfg_path, make_app.db_path, enabled)
+    cfg["twitch"].update(client_id="id", access_token="tok", refresh_token="r",
+                         broadcaster_id="b")
+    with open(make_app.cfg_path, "w", encoding="utf-8") as f:
+        yaml.dump(cfg, f, allow_unicode=True)
+    client, amp = make_app(write=False)
+    return client, amp, _FakeTwitch.instances[-1].kwargs
+
+
+@pytest.mark.parametrize("role", ["fairy", "survival", None])
+def test_redemption_cannot_touch_permanent_players(make_app, monkeypatch, role):
+    client, amp, twitch = _twitch_app(make_app, monkeypatch)
+    make_app.state["whitelist_cache"][:] = ["Streamer", "Mod_1"]
+    assert not twitch["on_redemption"]("sTREAMER", role)
+    assert amp.commands == []
+    assert client.get("/whitelist").get_json()["players"] == []
+    assert twitch["on_redemption"]("Guest", role)  # everyone else still works
+
+
+def test_redemption_works_for_tracked_and_just_removed_guests(make_app, monkeypatch):
+    client, amp, twitch = _twitch_app(make_app, monkeypatch)
+    assert twitch["on_redemption"]("Guest", "fairy")
+    make_app.state["whitelist_cache"][:] = ["Guest"]  # refreshed: we whitelisted them
+    assert twitch["on_redemption"]("Guest", "fairy")  # renewal
+    client.delete("/whitelist/Guest")
+    assert twitch["on_redemption"]("Guest", "fairy")  # the cache still lists them
+
+
+def test_redemption_refused_until_whitelist_is_known(make_app, monkeypatch):
+    _client, amp, twitch = _twitch_app(make_app, monkeypatch)
+    monkeypatch.setattr(app_module, "WHITELIST_LOAD_WAIT_SECONDS", 0.01)
+    make_app.state["whitelist_loaded"].clear()
+    assert not twitch["on_redemption"]("Streamer", "fairy")
+    assert amp.commands == []
+
+
+def test_api_can_still_change_permanent_players(make_app):
+    client, _ = make_app(fairy_enabled=True)
+    make_app.state["whitelist_cache"][:] = ["Friend"]
+    assert client.post("/whitelist", json={"username": "Friend", "role": "fairy"}).status_code == 200
+
+
+def test_delete_needs_token_and_valid_name(make_app):
+    cfg = _write_config(make_app.cfg_path, make_app.db_path, True)
+    cfg["service"]["secret_token"] = "s3cret"
+    with open(make_app.cfg_path, "w", encoding="utf-8") as f:
+        yaml.dump(cfg, f)
+    client, amp = make_app(write=False)
+    auth = {"Authorization": "Bearer s3cret"}
+    client.post("/whitelist", json={"username": "Fae", "role": "fairy"}, headers=auth)
+    amp.commands.clear()
+    assert client.delete("/whitelist/Fae").status_code == 401
+    assert client.delete("/whitelist/Fae", headers={"Authorization": "Bearer é"}).status_code == 401
+    for bad in ("x%0Aop%20Someone", "Fae%0A", "a%20b"):
+        assert client.delete(f"/whitelist/{bad}", headers=auth).status_code == 400
+    assert amp.commands == []
+    assert client.delete("/whitelist/Fae", headers=auth).status_code == 200
+
+
+def test_fairy_to_gamemode_applies_now_and_on_join(make_app):
+    client, amp = make_app(fairy_enabled=True)
+    client.post("/whitelist", json={"username": "Fae", "role": "fairy"})
+    amp.commands.clear()
+    client.post("/whitelist", json={"username": "Fae", "role": "creative"})
+    assert amp.commands == ["whitelist add Fae", "execute as Fae run function fairy:end",
+                            "gamemode creative Fae"]
+    assert get_pending_gamemode(make_app.state["conn"], "Fae", 0) == "creative"
+
+
+def test_removed_role_leaves_no_queued_gamemode(make_app):
+    client, _ = make_app()
+    conn = make_app.state["conn"]
+    client.post("/whitelist", json={"username": "Steve", "role": "creative"})
+    client.post("/whitelist", json={"username": "Steve"})  # just more time: still queued
+    assert get_pending_gamemode(conn, "Steve", 0) == "creative"
+    client.post("/whitelist", json={"username": "Steve", "role": None})
+    assert get_pending_gamemode(conn, "Steve", 0) is None
+    client.post("/whitelist", json={"username": "Steve", "role": "creative"})
+    client.delete("/whitelist/Steve")
+    client.post("/whitelist", json={"username": "Steve"})
+    assert get_pending_gamemode(conn, "Steve", 0) is None
+
+
+def test_failed_fairy_start_is_queued_for_retry(make_app):
+    client, amp = make_app(fairy_enabled=True)
+    amp.fail_on = {"fairy:start"}
+    client.post("/whitelist", json={"username": "Fae", "role": "fairy"})
+    assert make_app.state["retry_joins"].snapshot() == ["Fae"]

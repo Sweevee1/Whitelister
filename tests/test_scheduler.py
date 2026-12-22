@@ -50,3 +50,26 @@ def test_failed_whitelist_remove_keeps_row_for_retry(amp, db):
     amp.fail_on = {"whitelist remove"}
     process_expired(conn, amp, lock, 200, _cfg())
     assert get_all_entries(conn) == [("Fae", 1, 100, "fairy")]
+
+
+def test_renewal_during_the_run_is_kept(amp, db):
+    conn, lock = db
+    upsert_entry(conn, "First", 1, 100, "fairy")
+    upsert_entry(conn, "Second", 1, 100, "fairy")
+    send = amp.send_console_command
+    renewed = []
+
+    def send_and_renew(command):
+        # While the first of the two is being handled, the other one redeems again.
+        if not renewed:
+            other = "Second" if "First" in command else "First"
+            renewed.append(other)
+            upsert_entry(conn, other, 200, 9999, "fairy")
+        send(command)
+
+    amp.send_console_command = send_and_renew
+    removed = []
+    process_expired(conn, amp, lock, 200, _cfg(), on_removed=removed.append)
+    assert [row[0] for row in get_all_entries(conn)] == renewed
+    assert not any(renewed[0] in c for c in amp.commands)
+    assert len(removed) == 1
