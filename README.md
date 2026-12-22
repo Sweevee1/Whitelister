@@ -68,16 +68,19 @@ Use the **Players** tab to add or remove people by hand, optionally with a role.
 
 ## Fairy role
 
-An optional extra role for viewers. A **fairy** joins in adventure mode and looks like a flying allay: their own model is invisible and an allay carrying their name follows them. They fly like in creative, can't break, place, open or pick up anything, and can send you buffs, temporary lights and pings with `/trigger` commands. It runs on a data pack plus one server-side mod for flight ([Survival Fly](https://modrinth.com/mod/survival-fly)); viewers use a normal vanilla client with no mods or resource packs. Install steps, including how to lock the mod down so only fairies can fly, are in `datapack/fairy/README.md`.
+An optional extra role for viewers. A **fairy** joins in adventure mode and looks like a flying allay with their name above it to everyone else. They fly like in creative and can't break, place, open or pick up anything. With the ability items in their hotbar (or `/trigger` commands) they can send buffs to the closest player, place temporary lights and ping blocks. Viewers use a normal vanilla client with no mods or resource packs.
 
-**Install the data pack**
+It runs on a data pack plus two server-side Fabric mods: [Survival Fly](https://modrinth.com/mod/survival-fly) for flight, and a patched build of [Disguises](https://github.com/Trexler180/mc-disguises) for the allay.
+
+**Install the mods and data pack**
 
 1. Back up your world.
-2. Download `fairy.zip` from the [releases page](https://github.com/Sweevee1/Whitelister/releases), or build it with `python tools/build_datapack.py`. The source is in [`datapack/fairy`](datapack/fairy).
-3. In AMP's file manager, upload it to `world/datapacks/`.
-4. In the console, run `reload`, then `datapack list enabled`. If it is only listed as available, run `datapack enable "file/fairy.zip"`.
-5. Tag yourself as the target for fairy powers: `tag <you> add fairy_target`.
-6. Optional: `gamerule players_sleeping_percentage 0`, so fairies don't block you from skipping the night.
+2. Install the server mods and set their configs, as described in the data pack's [README](datapack/fairy/README.md#install). Don't skip the Survival Fly config: by default every player can use `/flight`. The Disguises patch and build steps are in [`datapack/mods/disguises`](datapack/mods/disguises).
+3. Download `fairy.zip` from the [releases page](https://github.com/Sweevee1/Whitelister/releases), or build it with `python tools/build_datapack.py`. The source is in [`datapack/fairy`](datapack/fairy).
+4. In AMP's file manager, upload it to `world/datapacks/`.
+5. In the console, run `reload`, then `datapack list enabled`. If it is only listed as available, run `datapack enable "file/fairy.zip"`.
+6. Optional: `tag <you> add fairy_target`, to get a chat line whenever a fairy pings something.
+7. Optional: `gamerule players_sleeping_percentage 0`, so fairies don't block you from skipping the night.
 
 **Turn it on in Whitelister:** **Settings → Fairy role → Enable**, save, then set a reward's role to `✦ Fairy`.
 
