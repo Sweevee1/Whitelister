@@ -7,10 +7,10 @@ them is in the data pack's README, *Where fairies can fly*.
 ## How it works
 
 - `ChunkMapMixin` uses vanilla's switch for spectators when `spectators_generate_chunks`
-  is off: a fairy loads nothing by themselves. It also shortens their view distance.
+  is off: a fairy loads nothing by themselves.
 - `FairyWorld` gives each fairy chunk tickets (one to load what they see, a smaller one to
   keep it running), and only while every chunk they
-  load, plus one more ring, has the status `full`. `GeneratedChunks` answers that from
+  load, including the extra ring that clients get, has the status `full`. `GeneratedChunks` answers that from
   memory or from the region files, off the server thread.
 - `Wall` sends barrier blocks for the nearby border to that fairy's client only. The real
   world is never changed. If a fairy gets past it (lag), they are put back.
@@ -18,7 +18,6 @@ them is in the data pack's README, *Where fairies can fly*.
   by fairies don't load chunks.
 - The rules stay on for 5 seconds after the role ends (and while an ex-fairy floats down),
   so that nothing is generated just before Whitelister kicks them.
-- `/fairyworld view-distance [chunks]` shows or sets the view limit (operators, console).
 - It resets fairies' `time_since_rest` statistic (phantoms), and adds the allay that
   other clients draw to the `fairies` team, so that fairies don't push players.
 

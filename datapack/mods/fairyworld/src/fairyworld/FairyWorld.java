@@ -1,23 +1,13 @@
 package fairyworld;
 
-import com.mojang.brigadier.CommandDispatcher;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
 import fairyworld.GeneratedChunks.Answer;
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import net.fabricmc.api.ModInitializer;
-import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.commands.CommandSourceStack;
-import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.network.chat.Component;
-import net.minecraft.network.protocol.game.ClientboundSetChunkCacheRadiusPacket;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -40,9 +30,9 @@ import org.slf4j.LoggerFactory;
  * Players with the entity tag "fairy" never generate chunks.
  *
  * They load nothing the normal way (ChunkMapMixin). Instead each fairy holds one ticket,
- * and only while every chunk that ticket loads, plus one more ring, is generated already.
- * Their view distance is short enough that they never see past that area, and an invisible
- * wall that exists only on their own client stops them at its edge (see Wall).
+ * and only while every chunk that ticket loads is generated already.
+ * That area is everything they see, and an invisible wall that exists only on their own client
+ * stops them at its edge (see Wall).
  */
 public final class FairyWorld implements ModInitializer {
     static final Logger LOGGER = LoggerFactory.getLogger("fairyworld");
@@ -53,7 +43,6 @@ public final class FairyWorld implements ModInitializer {
     /** Whitelister kicks ex-fairies right after their role ends. Until then they must not
      *  start loading (and generating) chunks like a normal player. */
     private static final int GRACE_TICKS = 100;
-    private static final int MIN_VIEW = 3, MAX_VIEW = 32;
     /** Loads what the fairy sees. */
     private static final TicketType LOAD = new TicketType(TicketType.NO_TIMEOUT,
             TicketType.FLAG_LOADING | TicketType.FLAG_KEEP_DIMENSION_ACTIVE);
@@ -63,8 +52,8 @@ public final class FairyWorld implements ModInitializer {
     private static final int MAX_SIMULATION = 4;
     private static final TicketType SIMULATE = new TicketType(TicketType.NO_TIMEOUT, TicketType.FLAG_SIMULATION);
 
-    private static Path configFile;
-    private static int configuredView = 18;
+    /** Clients also get one ring of chunks beyond their view distance. */
+    private static final int EDGE = 1;
     /** The view distance that CHUNKS was made for. */
     private static int currentView;
     private static final Map<UUID, Fairy> FAIRIES = new HashMap<>();
@@ -86,7 +75,7 @@ public final class FairyWorld implements ModInitializer {
 
         void newView() {
             wall.clear(player);
-            level = null;      // tell the client again
+            level = null;
             goodLevel = null;  // may be too close to the edge now
         }
     }
@@ -97,54 +86,7 @@ public final class FairyWorld implements ModInitializer {
                 Identifier.fromNamespaceAndPath("fairyworld", "load"), LOAD);
         Registry.register(BuiltInRegistries.TICKET_TYPE,
                 Identifier.fromNamespaceAndPath("fairyworld", "simulate"), SIMULATE);
-        Path file = configFile = FabricLoader.getInstance().getConfigDir().resolve("fairyworld.properties");
-        try {
-            if (!Files.exists(file)) save();
-            java.util.Properties p = new java.util.Properties();
-            try (var in = Files.newInputStream(file)) {
-                p.load(in);
-            }
-            configuredView = Math.clamp(Integer.parseInt(p.getProperty("view-distance", "18").trim()),
-                    MIN_VIEW, MAX_VIEW);
-        } catch (IOException | NumberFormatException e) {
-            LOGGER.warn("Could not read {}, using view-distance={}", file, configuredView, e);
-        }
-        LOGGER.info("Fairies see at most {} chunks and never generate new ones", configuredView);
-    }
-
-    private static void save() throws IOException {
-        Files.createDirectories(configFile.getParent());
-        Files.writeString(configFile, "# The most chunks fairies see (3 to 32), and at most the server's view-distance minus 2.\n"
-                + "# They stop 2 chunks further than that from ungenerated land.\n"
-                + "# Change it live with /fairyworld view-distance <chunks>; Whitelister does that for you.\n"
-                + "view-distance=" + configuredView + "\n");
-    }
-
-    public static void registerCommand(CommandDispatcher<CommandSourceStack> dispatcher) {
-        dispatcher.register(Commands.literal("fairyworld")
-                .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
-                .then(Commands.literal("view-distance")
-                        .executes(c -> report(c.getSource()))
-                        .then(Commands.argument("chunks", IntegerArgumentType.integer(MIN_VIEW, MAX_VIEW))
-                                .executes(c -> {
-                                    int chunks = IntegerArgumentType.getInteger(c, "chunks");
-                                    if (chunks != configuredView) {
-                                        configuredView = chunks;  // tick() notices
-                                        try {
-                                            save();
-                                        } catch (IOException e) {
-                                            LOGGER.warn("Could not save {}", configFile, e);
-                                        }
-                                    }
-                                    return report(c.getSource());
-                                }))));
-    }
-
-    private static int report(CommandSourceStack source) {
-        int view = viewDistance(source.getServer());
-        source.sendSuccess(() -> Component.literal("Fairies see " + view + " chunks (setting " + configuredView
-                + ", server view distance " + source.getServer().getPlayerList().getViewDistance() + ")"), false);
-        return view;
+        LOGGER.info("Fairies never generate chunks");
     }
 
     /** Bound to generated chunks: a fairy, or somebody who was one a moment ago. */
@@ -156,20 +98,13 @@ public final class FairyWorld implements ModInitializer {
         return player.entityTags().contains(TAG) || player.entityTags().contains(LANDING_TAG);
     }
 
-    /** Two less than what real players load, so that land a real player has only just explored
-     *  is wide enough for a fairy to follow them. Fixed while flying: clients rebuild all
-     *  terrain when it changes, which looks like a flash. */
-    static int viewDistance(MinecraftServer server) {
-        return Math.max(2, Math.min(configuredView, server.getPlayerList().getViewDistance() - 2));
-    }
-
-    public static int viewDistance(ServerLevel level) {
-        return viewDistance(level.getServer());
+    private static int viewDistance(MinecraftServer server) {
+        return server.getPlayerList().getViewDistance();
     }
 
     static GeneratedChunks chunks(ServerLevel level) {
-        // A chunk at the edge of the ticket also needs its neighbours, hence + 2.
-        return CHUNKS.computeIfAbsent(level, l -> new GeneratedChunks(l, viewDistance(l) + 2));
+        return CHUNKS.computeIfAbsent(level,
+                l -> new GeneratedChunks(l, viewDistance(l.getServer()) + EDGE));
     }
 
     public static void tick(MinecraftServer server) {
@@ -179,7 +114,7 @@ public final class FairyWorld implements ModInitializer {
         }
         int now = server.getTickCount();
         int view = viewDistance(server);
-        if (view != currentView) {  // setting or server view distance changed
+        if (view != currentView) {
             currentView = view;
             CHUNKS.clear();
             for (Fairy f : FAIRIES.values()) f.newView();
@@ -198,8 +133,6 @@ public final class FairyWorld implements ModInitializer {
                 FAIRIES.remove(player.getUUID());
                 // Back to loading and seeing chunks like everyone else.
                 player.level().getChunkSource().move(player);
-                player.connection.send(new ClientboundSetChunkCacheRadiusPacket(
-                        server.getPlayerList().getViewDistance()));
             }
         }
         FAIRIES.values().removeIf(f -> {
@@ -219,9 +152,6 @@ public final class FairyWorld implements ModInitializer {
             f.level = level;
             f.wall.forget();
             level.getChunkSource().move(player);
-            sendRadius(player, level);
-        } else if (now % 100 == 0) {
-            sendRadius(player, level);
         }
         // Phantoms hunt players who haven't slept; fairies never do.
         if (now % 20 == 0 && player.entityTags().contains(TAG)) {
@@ -238,7 +168,7 @@ public final class FairyWorld implements ModInitializer {
             f.x = player.getX();
             f.y = player.getY();
             f.z = player.getZ();
-            int load = currentView + 1;
+            int load = currentView + EDGE;
             hold(f, new TicketKey(level, pos, load,
                     Math.min(load, 2 + Math.min(MAX_SIMULATION,
                             level.getServer().getPlayerList().getSimulationDistance()))));
@@ -262,10 +192,6 @@ public final class FairyWorld implements ModInitializer {
         Scoreboard scores = server.getScoreboard();
         String name = player.getStringUUID();
         if (scores.getPlayersTeam(name) != null) scores.removePlayerFromTeam(name);
-    }
-
-    private static void sendRadius(ServerPlayer player, ServerLevel level) {
-        player.connection.send(new ClientboundSetChunkCacheRadiusPacket(viewDistance(level)));
     }
 
     /** They got past the wall (lag, /tp, or a login somewhere unfinished). */

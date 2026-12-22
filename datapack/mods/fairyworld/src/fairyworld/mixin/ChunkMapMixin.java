@@ -28,13 +28,6 @@ abstract class ChunkMapMixin implements ChunkReader {
         if (FairyWorld.isFairy(player)) ci.setReturnValue(true);
     }
 
-    @Inject(method = "getPlayerViewDistance", at = @At("RETURN"), cancellable = true)
-    private void fairyworld$viewDistance(ServerPlayer player, CallbackInfoReturnable<Integer> ci) {
-        if (FairyWorld.isFairy(player)) {
-            ci.setReturnValue(Math.min(ci.getReturnValue(), FairyWorld.viewDistance(player.level())));
-        }
-    }
-
     @Override
     public CompletableFuture<Optional<CompoundTag>> fairyworld$read(ChunkPos pos) {
         return readChunk(pos);

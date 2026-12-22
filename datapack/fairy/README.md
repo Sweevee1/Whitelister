@@ -103,20 +103,17 @@ They never generate new chunks, so they can't use up exploration for real player
 
 - A fairy loads chunks only where everything around them exists already. This is checked
   in the saved world, and `/tp` and portals follow the same rule.
-- They stop 2 chunks further from ungenerated land than they can see, so they never see
-  missing terrain, only the normal distance haze.
+- They stop where ungenerated land would come into view (the server's `view-distance`
+  plus 1 chunk), so they only ever see the normal distance haze.
 - The edge is an invisible wall that only their own client knows about, so they glide
   along it without snapping back. A few sparkles and "Nobody has explored beyond here
   yet" explain it. It moves outward as real players explore.
 - Nether portals work if the other side is explored and already has a portal; the End
   works if it is explored. End gateways are closed to fairies.
 
-**How far they see:** at most the *View distance* in Whitelister's fairy settings (18 by
-default, 3 to 32), and at most the server's own `view-distance` minus 2. The 2 chunks less
-let them follow a real player into land that was only just explored. So to really see 18
-chunks the server needs `view-distance=20`. Seeing further also means stopping further from
-the edge. Without Whitelister, use `/fairyworld view-distance <chunks>`; it applies at once
-and is saved in `config/fairyworld.properties`.
+**How far they see:** the server's own `view-distance`, like everyone else. The higher it
+is, the further from ungenerated land they stop, and the closer (about one chunk to either
+side) they must stay to a real player to follow them into land that is only just explored.
 
 Mobs and plants keep running only within 4 chunks of a fairy (real players' areas are
 unaffected).
