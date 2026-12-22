@@ -677,10 +677,14 @@
                         <div class="field-hint" style="margin-top:0">
                             Viewers can redeem a reward to join as a <strong>fairy</strong>: an adventure-mode
                             player who looks like a flying allay, can't change the world, and can send you
-                            buffs, lights and pings. Needs the vanilla <code>fairy</code> datapack in your world's
+                            buffs, lights and pings. Needs the <code>fairy</code> datapack in your world's
                             <code>datapacks</code> folder &mdash; download <code>fairy.zip</code> from the
                             <a href="https://github.com/Sweevee1/Whitelister/releases" target="_blank" rel="noopener">releases page</a>
-                            (source in <code>datapack/fairy</code>). No mods or resource packs needed.
+                            (source in <code>datapack/fairy</code>). The server also needs
+                            three Fabric mods (Survival Fly, patched Disguises and Fairy World), and Survival Fly
+                            must be locked down or every player can use <code>/flight</code>: see
+                            <a href="https://github.com/Sweevee1/Whitelister/blob/master/datapack/fairy/README.md#install" target="_blank" rel="noopener">the install steps</a>.
+                            Viewers need no mods or resource packs.
                         </div>
                         <label class="check-row">
                             <input type="checkbox" id="s-fairy-enabled" {{ 'checked' if config.fairy.enabled else '' }}>

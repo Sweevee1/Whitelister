@@ -70,12 +70,12 @@ Use the **Players** tab to add or remove people by hand, optionally with a role.
 
 An optional extra role for viewers. A **fairy** joins in adventure mode and looks like a flying allay with their name above it to everyone else. They fly like in creative and can't break, place, open or pick up anything. With the ability items in their hotbar (or `/trigger` commands) they can send buffs to the closest player, place temporary lights and ping blocks. Viewers use a normal vanilla client with no mods or resource packs.
 
-It runs on a data pack plus two server-side Fabric mods: [Survival Fly](https://modrinth.com/mod/survival-fly) for flight, and a patched build of [Disguises](https://github.com/Trexler180/mc-disguises) for the allay.
+It runs on a data pack plus three server-side Fabric mods: [Survival Fly](https://modrinth.com/mod/survival-fly) for flight, a patched build of [Disguises](https://github.com/Trexler180/mc-disguises) for the allay, and our own [Fairy World](datapack/mods/fairyworld), which keeps fairies from generating new chunks.
 
 **Install the mods and data pack**
 
 1. Back up your world.
-2. Install the server mods and set their configs, as described in the data pack's [README](datapack/fairy/README.md#install). Don't skip the Survival Fly config: by default every player can use `/flight`. The Disguises patch and build steps are in [`datapack/mods/disguises`](datapack/mods/disguises).
+2. Install the server mods and set their configs, as described in the data pack's [README](datapack/fairy/README.md#install). Don't skip the Survival Fly config: by default every player can use `/flight`. Build steps for the other two are in [`datapack/mods`](datapack/mods).
 3. Download `fairy.zip` from the [releases page](https://github.com/Sweevee1/Whitelister/releases), or build it with `python tools/build_datapack.py`. The source is in [`datapack/fairy`](datapack/fairy).
 4. In AMP's file manager, upload it to `world/datapacks/`.
 5. In the console, run `reload`, then `datapack list enabled`. If it is only listed as available, run `datapack enable "file/fairy.zip"`.
@@ -93,8 +93,10 @@ It runs on a data pack plus two server-side Fabric mods: [Survival Fly](https://
 What Whitelister sends to the console:
 
 - **A fairy joins** (every join while their time lasts): `gamemode adventure <name>`, then `execute as <name> run function fairy:start`.
-- **Anyone else joins** (fairy role enabled): `execute as <name> run function fairy:end`. This cleans up if they were a fairy before. It does nothing for normal players. Reward gamemodes still apply on first join as before.
-- **A fairy's time runs out, or you remove them:** `execute as <name> run function fairy:end`, then `kick <name> <message>` (if enabled), then `whitelist remove <name>`.
+- **Anyone else joins** (fairy role enabled): `execute as <name> run function fairy:end`. This cleans up if they were a fairy before. It does nothing for normal players. Reward gamemodes still apply on first join as before. Commands that fail are tried again every few seconds.
+- **A fairy's time runs out, or you remove them:** `execute as <name> run function fairy:end`, then `kick <name> <message>` (if enabled), then `whitelist remove <name>`. `fairy:end` puts them in survival mode, and if they were in the air they float down safely.
+
+**Permanent players are protected:** a redemption naming someone on your Minecraft whitelist whom Whitelister doesn't track (you, for example) is ignored, whatever the reward's role. You can still change them from the Players tab.
 
 Roles are stored in the database, so a restart doesn't forget who is a fairy. The data pack's own [README](datapack/fairy/README.md) covers controls, powers, tuning and side effects. For example, fairies still count as players for mob spawning and pressure plates.
 
@@ -114,7 +116,7 @@ If you set a **Secret Token**, `POST /whitelist` requires `Authorization: Bearer
 
 ## API
 
-Add a player. `duration_seconds` is optional (minimum 60). `role` is optional: `survival`, `creative`, `adventure` or `spectator` (applied on their first join), or `fairy` (only when the fairy role is enabled). If you leave `role` out, the player keeps their current role, so you can just extend their time. Usernames are 3-16 letters, numbers or underscores.
+Add a player. `duration_seconds` is optional (minimum 60). `role` is optional: `survival`, `creative`, `adventure` or `spectator` (applied on their first join), or `fairy` (only when the fairy role is enabled). `DELETE /whitelist/<name>` removes a player. Both need the secret token if one is set. If you leave `role` out, the player keeps their current role, so you can just extend their time. Usernames are 3-16 letters, numbers or underscores.
 
 ```bash
 curl -k -X POST https://YOUR-SERVER-IP:8765/whitelist \

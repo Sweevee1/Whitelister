@@ -3,7 +3,7 @@
 A data pack for **Minecraft Java 26.3** (data pack format 121). Viewers join with a
 normal vanilla client: no client mods or resource packs.
 
-**It needs two server-side Fabric mods** (viewers still use a plain vanilla client):
+**It needs three server-side Fabric mods** (viewers still use a plain vanilla client):
 
 - [Survival Fly](https://modrinth.com/mod/survival-fly) (with Fabric API, Balm and
   Dillon Lib) gives fairies real creative-style flight. Simulating flight with
@@ -14,6 +14,8 @@ normal vanilla client: no client mods or resource packs.
   allay. An allay entity teleported after the fairy every tick was tried first: it
   lagged behind, got into the fairy's camera when flying backwards and swung
   through their view on fast turns.
+- **Fairy World** (ours, in `datapack/mods/fairyworld`) keeps fairies from generating
+  chunks, and from ever attracting phantoms or pushing anyone. See *Where fairies can fly*.
 
 Without a mod, only the functions that call it fail to load (`function/flight/`,
 `function/disguise/`). Everything else still works.
@@ -33,8 +35,9 @@ execute as <player> run function fairy:end
 ```
 
 Both functions are safe to run more than once, and `fairy:end` is safe on players
-who were never fairies. Neither function changes the gamemode. Whitelister sets
-`gamemode adventure` before `fairy:start`.
+who were never fairies. Whitelister sets `gamemode adventure` before `fairy:start`.
+`fairy:end` puts a real fairy back in survival mode. If they are in the air they get
+Slow Falling and no fall damage until they land, even if they log off on the way.
 
 ## Install
 
@@ -47,7 +50,9 @@ who were never fairies. Neither function changes the gamemode. Whitelister sets
    [Dillon Lib](https://modrinth.com/mod/dillon-lib), and the patched Disguises jar
    (`disguises-1.2.0-yoffset.jar`: Disguises 1.2.0 from source plus
    `fairy-yoffset.patch`, which adds the height offset and keeps an invisible
-   player's disguise visible). Start the server once.
+   player's disguise visible), and `fairyworld-1.0.0.jar`
+   (`python tools/build_fairyworld.py --server <a Fabric 26.3 server folder>`).
+   Start the server once.
 3. **Lock Survival Fly down.** By default *every* player may use `/flight` and change
    their own flight speed. In `config/survivalfly-common.toml` set
 
@@ -90,6 +95,24 @@ who were never fairies. Neither function changes the gamemode. Whitelister sets
 
 This is the game's own creative flight, so it feels exactly like it. There is no
 fall damage.
+
+## Where fairies can fly
+
+Anywhere that has already been generated, however far away and with nobody else near.
+They never generate new chunks, so they can't use up exploration for real players:
+
+- A fairy loads chunks only where everything around them exists already. This is checked
+  in the saved world, and `/tp` and portals follow the same rule.
+- They stop 8 chunks before ungenerated land (their view distance, 6, plus 2). They never
+  see missing terrain, only the normal distance haze.
+- The edge is an invisible wall that only their own client knows about, so they glide
+  along it without snapping back. A few sparkles and "Nobody has explored beyond here
+  yet" explain it. It moves outward as real players explore.
+- Nether portals work if the other side is explored and already has a portal; the End
+  works if it is explored. End gateways are closed to fairies.
+
+`config/fairyworld.properties` has `view-distance` (3 to 32, restart needed). Higher
+values let fairies see further but stop them further from the edge.
 
 ## Powers
 
@@ -207,9 +230,9 @@ The item lore states the default cooldowns and durations. If you change `#cd_*` 
 
 | Effect | Mitigation |
 |---|---|
-| They keep chunks loaded and mobs spawn around them | None in vanilla. Keep the number of fairies reasonable. |
-| Hostile mobs near a fairy (24 blocks) are put on the `fairies` team so they ignore fairies | They still attack everyone else. While calmed they don't push the streamer (team collision), and they go back to normal within a second once no fairy is within 32 blocks. Only mobs with no team are touched. |
-| Phantoms spawn for players who haven't slept | Fairies' "time since rest" is kept at 0, so they never cause phantoms. |
+| They keep generated chunks loaded around them (view distance 6) | They never generate new ones. Mobs don't spawn because of them, only around real players. |
+| Hostile mobs near a fairy (24 blocks) are put on the `fairies` team so they ignore fairies | They still attack everyone else. While calmed they don't push the streamer (team collision rule `pushOtherTeams`), and they go back to normal within a second once no fairy is within 32 blocks. Only mobs with no team are touched. |
+| Phantoms spawn for players who haven't slept | The Fairy World mod keeps fairies' real "time since rest" statistic at 0, so they never cause phantoms. |
 | They count towards the sleep percentage | `/gamerule players_sleeping_percentage 0` lets the streamer skip the night alone (any one sleeper is enough) |
 | They can set off pressure plates, tripwires and sculk sensors | They fly, so they rarely touch the ground. Build with this in mind. |
 | They could trample farmland | Trampling isn't caused by fall *damage*, so `fall_damage_multiplier 0` doesn't stop it. Fairies usually hover; `/gamerule mob_griefing false` stops mob trampling only. Fence off important farms. |
@@ -230,6 +253,7 @@ data/fairy/function/
   flight/                           Survival Fly calls: enable, disable, speed, check
   player/                           effects, attributes, verify, rejoin/respawn recovery, welcome
   disguise/                         Disguises mod calls: on (allay with the name), off
+  landing/                          float down safely after the role ends
   body/                             removes allays left over from older versions
   mob/                              calm / uncalm hostile mobs near fairies
   filler/                           fill empty slots, purge dropped fillers and ability items

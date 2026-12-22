@@ -52,8 +52,8 @@ logging:
   # Set to empty string to log to stdout/journal only (recommended for systemd).
   file: ""
 
-# Optional fairy role: viewers join as flying allays (adventure mode, vanilla datapack
-# in datapack/fairy). Off by default so servers without the datapack never get fairy
+# Optional fairy role: viewers join as flying allays (adventure mode, datapack in
+# datapack/fairy plus three server mods; viewers need no mods). Off by default so servers without the datapack never get fairy
 # commands. See README -> Fairy role.
 fairy:
   enabled: false
