@@ -23,7 +23,7 @@ Without a mod, only the functions that call it fail to load (`function/flight/`,
 A fairy is an **adventure-mode** player who:
 
 - looks like an **allay** with their name to everyone else, floating at chest height. On their own screen there is nothing at all, so no allay can ever get in their camera.
-- **flies** exactly like in creative: double-tap SPACE, then SPACE to rise and SHIFT to sink.
+- **flies** exactly like in creative: SPACE to rise and SHIFT to sink. They never walk, so they have no footsteps.
 - **can't change the world**. They can't break, place, open, press, hit or pick up anything.
 - has **powers**, each with a cooldown. The buffs go to the closest non-fairy player.
 
@@ -89,12 +89,15 @@ Slow Falling and no fall damage until they land, even if they log off on the way
 
 | Key | Does |
 |---|---|
-| double-tap SPACE | Start or stop flying |
-| SPACE / SHIFT (while flying) | Up / down |
+| SPACE / SHIFT | Up / down |
+| double-tap SPACE | Drop. They hover again when they land. |
 | WASD | Fly around. Sprinting is faster. |
 
 This is the game's own creative flight, so it feels exactly like it. There is no
-fall damage.
+fall damage. The one difference is that a fairy who touches the ground goes straight back
+to hovering just above it (Fairy World mod), unless they hold SHIFT. That is what stops
+their footsteps: a vanilla client plays its own, except when flying or sneaking. On a slow
+connection a fast landing can still start one step, which is cut short.
 
 ## Where fairies can fly
 
