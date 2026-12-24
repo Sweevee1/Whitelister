@@ -8,14 +8,11 @@ import net.fabricmc.api.ModInitializer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
-import net.minecraft.network.protocol.game.ClientboundStopSoundPacket;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.TicketType;
-import net.minecraft.sounds.SoundSource;
 import net.minecraft.stats.Stats;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
@@ -24,7 +21,6 @@ import net.minecraft.world.level.block.EndPortalBlock;
 import net.minecraft.world.level.block.NetherPortalBlock;
 import net.minecraft.world.level.block.Portal;
 import net.minecraft.world.level.dimension.DimensionType;
-import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.scores.PlayerTeam;
 import net.minecraft.world.scores.Scoreboard;
 import org.slf4j.Logger;
@@ -58,10 +54,6 @@ public final class FairyWorld implements ModInitializer {
 
     /** Clients also get one ring of chunks beyond their view distance. */
     private static final int EDGE = 1;
-    /** Ticks to give a client to take off before asking again. */
-    private static final int HOVER_RETRY = 10;
-    /** Upward speed (blocks per tick) that lifts a landed fairy just off the ground. */
-    private static final double HOVER_LIFT = 0.08;
     /** The view distance that CHUNKS was made for. */
     private static int currentView;
     private static final Map<UUID, Fairy> FAIRIES = new HashMap<>();
@@ -74,9 +66,10 @@ public final class FairyWorld implements ModInitializer {
     static final class Fairy {
         ServerPlayer player;
         ServerLevel level;
-        int lastTagged, hoverAt;
+        int lastTagged;
         TicketKey ticket;
         final Wall wall = new Wall();
+        final QuietSteps steps = new QuietSteps();
         // The last place where they were allowed to be.
         ServerLevel goodLevel;
         double x, y, z;
@@ -94,6 +87,7 @@ public final class FairyWorld implements ModInitializer {
                 Identifier.fromNamespaceAndPath("fairyworld", "load"), LOAD);
         Registry.register(BuiltInRegistries.TICKET_TYPE,
                 Identifier.fromNamespaceAndPath("fairyworld", "simulate"), SIMULATE);
+        QuietSteps.start();
         LOGGER.info("Fairies never generate chunks");
     }
 
@@ -167,7 +161,8 @@ public final class FairyWorld implements ModInitializer {
             joinTeamAsAllay(player);
         }
         if (player.isDeadOrDying()) return;
-        hover(f, player, now);
+        if (player.entityTags().contains(TAG)) f.steps.tick(player, now);
+        else QuietSteps.stop(player);
 
         GeneratedChunks chunks = chunks(level);
         ChunkPos pos = player.chunkPosition();
@@ -185,24 +180,6 @@ public final class FairyWorld implements ModInitializer {
             bringBack(f, player, level, chunks, now);
         }
         f.wall.tick(player, level, chunks, now);
-    }
-
-    /** Fairies don't walk: one who lands goes back to hovering. The game plays a player's own
-     *  footsteps on their client, where nothing but flying (or sneaking) stops them. It also
-     *  turns flight off for anyone on the ground, so they need the little lift too. */
-    private static void hover(Fairy f, ServerPlayer player, int now) {
-        var abilities = player.getAbilities();
-        if (now < f.hoverAt || !player.onGround() || !abilities.mayfly || abilities.flying
-                || player.isShiftKeyDown() || player.isPassenger() || !player.entityTags().contains(TAG)) return;
-        f.hoverAt = now + HOVER_RETRY;
-        abilities.flying = true;
-        player.onUpdateAbilities();
-        Vec3 speed = player.getKnownMovement();
-        player.connection.send(new ClientboundSetEntityMotionPacket(player.getId(),
-                new Vec3(speed.x, HOVER_LIFT, speed.z)));
-        // A fast landing can start one step before the lift arrives: cut it off.
-        player.connection.send(new ClientboundStopSoundPacket(
-                player.getBlockStateOn().getSoundType().getStepSound().location(), SoundSource.PLAYERS));
     }
 
     /** Other clients see an allay (Disguises mod) with the fairy's UUID, and clients work out

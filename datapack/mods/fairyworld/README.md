@@ -18,9 +18,10 @@ them is in the data pack's README, *Where fairies can fly*.
   by fairies don't load chunks.
 - The rules stay on for 5 seconds after the role ends (and while an ex-fairy floats down),
   so that nothing is generated just before Whitelister kicks them.
-- A fairy who lands is set flying again with a tiny lift, so they never walk and never hear
-  their own footsteps (their client plays those itself). A step that started just before
-  the lift arrived is stopped.
+- `QuietSteps` cuts off a fairy's own footsteps. Their client plays those itself, so while
+  a fairy moves near the ground the server keeps sending it "stop" for the step sounds of the
+  blocks around them. About one frame of each step is left: next to nothing on grass, a faint
+  tick on stone. Movement is untouched.
 - It resets fairies' `time_since_rest` statistic (phantoms), and adds the allay that
   other clients draw to the `fairies` team, so that fairies don't push players.
 
