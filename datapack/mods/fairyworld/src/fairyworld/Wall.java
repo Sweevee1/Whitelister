@@ -27,6 +27,13 @@ final class Wall {
     /** Chunks around the fairy to look for borders in, and sections above and below. */
     private static final int REACH = 2;
 
+    /** Blocks from which the wall starts to show. */
+    private static final double SHIMMER_RANGE = 24;
+    /** Possible specks per piece each time; most are dropped, more so further away. */
+    private static final int SHIMMER_TRIES = 8;
+    /** The specks sit on a grid this wide, so that they look like one flat surface. */
+    private static final int SHIMMER_GRID = 2;
+
     /** One 16x16 piece: the layer of blocks in chunk (x, z) that touches its neighbour. */
     private record Piece(int x, int z, int sectionY, Direction side) {}
 
@@ -53,7 +60,7 @@ final class Wall {
             sectionZ = at.z();
             update(player, level, chunks, at);
         }
-        if (!sent.isEmpty() && now % 5 == 0) sparkle(player, level, now);
+        if (!sent.isEmpty() && now % 4 == 0) shimmer(player, level, now);
     }
 
     private void update(ServerPlayer player, ServerLevel level, GeneratedChunks chunks, SectionPos at) {
@@ -119,28 +126,39 @@ final class Wall {
         return true;
     }
 
-    /** A little magic where the fairy is about to touch the wall, so it isn't a mystery. */
-    private void sparkle(ServerPlayer player, ServerLevel level, int now) {
-        double best = 6;
-        double bx = 0, bz = 0;
+    /** A faint shimmer on the wall, for this fairy only. It fades in as they come closer and is
+     *  densest at the spot they are heading for, so the edge is no surprise. */
+    private void shimmer(ServerPlayer player, ServerLevel level, int now) {
+        var random = player.getRandom();
+        double px = player.getX(), py = player.getEyeY(), pz = player.getZ();
+        double nearest = SHIMMER_RANGE;
         for (Piece p : sent) {
-            if (p.sectionY != sectionY) continue;
             boolean xFace = p.side.getStepX() != 0;
-            double x = xFace ? (p.x << 4) + (p.side == Direction.EAST ? 15 : 1)
-                    : Math.clamp(player.getX(), p.x << 4, (p.x << 4) + 16);
-            double z = xFace ? Math.clamp(player.getZ(), p.z << 4, (p.z << 4) + 16)
-                    : (p.z << 4) + (p.side == Direction.SOUTH ? 15 : 1);
-            double d = Math.hypot(x - player.getX(), z - player.getZ());
-            if (d < best) {
-                best = d;
-                bx = x;
-                bz = z;
+            double minX = p.x << 4, minY = p.sectionY << 4, minZ = p.z << 4;
+            // The face that they bump into, a touch on their side of it.
+            double face = p.side == Direction.EAST ? minX + 16.05 : p.side == Direction.WEST ? minX - 0.05
+                    : p.side == Direction.SOUTH ? minZ + 16.05 : minZ - 0.05;
+            double away = Math.abs((xFace ? px : pz) - face);
+            if (away >= SHIMMER_RANGE) continue;
+            if (p.sectionY == sectionY) {
+                double along = xFace ? pz - Math.clamp(pz, minZ, minZ + 16) : px - Math.clamp(px, minX, minX + 16);
+                nearest = Math.min(nearest, Math.hypot(away, along));
+            }
+            for (int i = 0; i < SHIMMER_TRIES; i++) {
+                double x = xFace ? face : minX + gridPoint(random);
+                double y = minY + gridPoint(random);
+                double z = xFace ? minZ + gridPoint(random) : face;
+                double d = Math.sqrt((x - px) * (x - px) + (y - py) * (y - py) + (z - pz) * (z - pz));
+                double chance = 1 - d / SHIMMER_RANGE;
+                if (chance <= 0 || random.nextDouble() >= chance * chance) continue;
+                level.sendParticles(player, ParticleTypes.END_ROD, false, false, x, y, z, 1, 0, 0, 0, 0);
             }
         }
-        if (best >= 6) return;
-        level.sendParticles(player, ParticleTypes.END_ROD, false, false,
-                bx, player.getY() + 1, bz, 1, 1.2, 1.2, 1.2, 0.01);
-        if (best < 2 && now % 20 == 0) tell(player);
+        if (nearest < 2 && now % 20 == 0) tell(player);
+    }
+
+    private static double gridPoint(net.minecraft.util.RandomSource random) {
+        return (random.nextInt(16 / SHIMMER_GRID) + 0.5) * SHIMMER_GRID;
     }
 
     static void tell(ServerPlayer player) {

@@ -12,7 +12,8 @@ them is in the data pack's README, *Where fairies can fly*.
   keep it running), and only while every chunk they
   load, including the extra ring that clients get, has the status `full`. `GeneratedChunks` answers that from
   memory or from the region files, off the server thread.
-- `Wall` sends barrier blocks for the nearby border to that fairy's client only. The real
+- `Wall` sends barrier blocks for the nearby border to that fairy's client only, and draws
+  the faint sparkles on it (`SHIMMER_*` in the source sets how far and how dense). The real
   world is never changed. If a fairy gets past it (lag), they are put back.
 - `/tp` and portals are checked before they load their destination, and ender pearls thrown
   by fairies don't load chunks.

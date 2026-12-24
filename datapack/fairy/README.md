@@ -106,8 +106,8 @@ They never generate new chunks, so they can't use up exploration for real player
 - They stop where ungenerated land would come into view (the server's `view-distance`
   plus 1 chunk), so they only ever see the normal distance haze.
 - The edge is an invisible wall that only their own client knows about, so they glide
-  along it without snapping back. A few sparkles and "Nobody has explored beyond here
-  yet" explain it. It moves outward as real players explore.
+  along it without snapping back. A faint grid of sparkles, seen by that fairy only, fades
+  in from about 20 blocks away, and touching it says "Nobody has explored beyond here yet". It moves outward as real players explore.
 - Nether portals work if the other side is explored and already has a portal; the End
   works if it is explored. End gateways are closed to fairies.
 
