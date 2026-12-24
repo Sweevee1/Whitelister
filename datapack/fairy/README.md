@@ -94,7 +94,8 @@ Slow Falling and no fall damage until they land, even if they log off on the way
 | WASD | Fly around. Sprinting is faster. |
 
 This is the game's own creative flight, so it feels exactly like it. There is no
-fall damage.
+fall damage. Fairies can land and walk too, but barely hear their own footsteps (Fairy
+World mod).
 
 ## Where fairies can fly
 
