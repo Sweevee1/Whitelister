@@ -1,0 +1,2 @@
+# The Ping ability item (hotbar slot 7). Edit its look and tooltip here.
+item replace entity @s container.6 with minecraft:carrot_on_a_stick[custom_data={fairy_item:1b,fairy_v:3,fairy_power:"ping"},item_model="minecraft:spectral_arrow",item_name={text:"✦ Ping",color:"red"},lore=[{text:"Ping a block (5s).",color:"gray",italic:false},{text:"Recharge (5s).",color:"gray",italic:false}],max_damage=1000,enchantments={"minecraft:vanishing_curse":1},enchantment_glint_override=false,tooltip_display={hidden_components:["minecraft:enchantments","minecraft:damage"]}]

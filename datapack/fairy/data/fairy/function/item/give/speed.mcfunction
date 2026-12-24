@@ -1,0 +1,2 @@
+# The Speed ability item (hotbar slot 3). Edit its look and tooltip here.
+item replace entity @s container.2 with minecraft:carrot_on_a_stick[custom_data={fairy_item:1b,fairy_v:3,fairy_power:"speed"},item_model="minecraft:sugar",item_name={text:"✦ Speed",color:"aqua"},lore=[{text:"Gives Speed (30s) to closest player.",color:"gray",italic:false},{text:"Recharge (60s).",color:"gray",italic:false}],max_damage=1000,enchantments={"minecraft:vanishing_curse":1},enchantment_glint_override=false,tooltip_display={hidden_components:["minecraft:enchantments","minecraft:damage"]}]
