@@ -98,7 +98,7 @@ What Whitelister sends to the console:
 
 **Permanent players are protected:** a redemption naming someone on your Minecraft whitelist whom Whitelister doesn't track (you, for example) is ignored, whatever the reward's role. You can still change them from the Players tab.
 
-Roles are stored in the database, so a restart doesn't forget who is a fairy. The data pack's own [README](datapack/fairy/README.md) covers controls, powers, tuning and side effects. For example, fairies still count as players for mob spawning and pressure plates.
+Roles are stored in the database, so a restart doesn't forget who is a fairy. The data pack's own [README](datapack/fairy/README.md) covers controls, powers, tuning and side effects. For example, fairies still count as players for sleeping and pressure plates.
 
 ## Settings
 
@@ -112,7 +112,7 @@ Whitelister saves settings to `/config/config.yaml`. Restart the container after
 | Log Level, Log File | `INFO`, none | Yes |
 | Fairy role (enabled, kick, message) | off, kick, see above | No |
 
-If you set a **Secret Token**, `POST /whitelist` requires `Authorization: Bearer <token>`.
+If you set a **Secret Token**, `POST /whitelist` and `DELETE /whitelist/<name>` require `Authorization: Bearer <token>`.
 
 ## API
 
@@ -127,7 +127,7 @@ curl -k -X POST https://YOUR-SERVER-IP:8765/whitelist \
 
 `-k` skips the check for the self-signed certificate. Leave the `Authorization` header out if you have no Secret Token.
 
-`DELETE /whitelist/<username>` removes a player and `GET /whitelist` lists active players. Neither checks the Secret Token. `GET /health` is a liveness check.
+`GET /whitelist` lists active players and doesn't check the Secret Token. `GET /health` is a liveness check.
 
 ## Development
 
