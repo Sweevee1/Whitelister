@@ -24,7 +24,8 @@ WHITELIST_REFRESH_INTERVAL_SECONDS = 60
 # but allow the log prefix anyway in case other AMP versions differ. Nothing else may come
 # first: chat is logged as "<Name> text", so players can't fake these lines.
 _PREFIX = r"^(?:(?:\[[^\]]*\]\s*)+:\s*)?"
-_JOIN_RE = re.compile(_PREFIX + r"([a-zA-Z0-9_]{3,16}) joined the game")
+# Minecraft 26.3 logs joins as "System chat: Notch joined the game".
+_JOIN_RE = re.compile(_PREFIX + r"(?:System chat: )?([a-zA-Z0-9_]{3,16}) joined the game")
 
 # Confirmed live: "whitelist list" responds with e.g.
 # "There are 5 whitelisted player(s): Name1, Name2, Name3". The zero-player phrasing

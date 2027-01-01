@@ -98,6 +98,8 @@ def test_retry_names_keep_their_spelling():
 @pytest.mark.parametrize("prefix", ["", "[12:34:56] [Server thread/INFO]: ", "[12:34:56 INFO]: "])
 def test_console_lines_match(prefix):
     assert watcher._JOIN_RE.search(prefix + "Fae joined the game").group(1) == "Fae"
+    # Minecraft 26.3
+    assert watcher._JOIN_RE.search(prefix + "System chat: Fae joined the game").group(1) == "Fae"
     line = prefix + "There are 2 whitelisted player(s): Luke, Fae"
     assert watcher._WHITELIST_LIST_RE.search(line).group(1) == "Luke, Fae"
 
@@ -105,7 +107,7 @@ def test_console_lines_match(prefix):
 @pytest.mark.parametrize("prefix", ["<Eve> ", "[12:34:56] [Server thread/INFO]: <Eve> ",
                                     "* Eve ", "[Eve] ", "[Not Secure] <Eve> "])
 def test_chat_cannot_fake_console_lines(prefix):
-    for text in ("Fae joined the game", "There are 1 whitelisted player(s): Eve",
+    for text in ("Fae joined the game", "System chat: Fae joined the game", "There are 1 whitelisted player(s): Eve",
                  "There are no whitelisted players"):
         for regex in (watcher._JOIN_RE, watcher._WHITELIST_LIST_RE, watcher._WHITELIST_EMPTY_RE):
             assert not regex.search(prefix + text)
