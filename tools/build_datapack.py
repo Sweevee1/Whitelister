@@ -75,20 +75,17 @@ def build(root: str, out: str) -> None:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--pack", default="fairy", choices=["fairy", "fairy-zip"],
-                    help="fairy-zip is the version that needs no mods")
     ap.add_argument("--check", action="store_true", help="validate only")
     ap.add_argument("--out", default=os.path.join("dist", "fairy.zip"))
     args = ap.parse_args()
-    root = os.path.join(os.path.dirname(ROOT), args.pack)
-    errors = validate(root)
+    errors = validate(ROOT)
     for e in errors:
         print("ERROR", e)
     if errors:
         return 1
     print("datapack OK")
     if not args.check:
-        build(root, args.out)
+        build(ROOT, args.out)
         print("wrote", args.out)
     return 0
 
