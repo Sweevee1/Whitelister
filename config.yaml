@@ -29,7 +29,7 @@ twitch:
   channel_name: ""   # Your Twitch username (lowercase)
   # Connect one or more channel point rewards, each with its own Minecraft gamemode
   # (survival/creative/adventure/spectator) applied once the redeemer joins the server,
-  # or "fairy" (needs the fairy section below enabled + the fairy datapack).
+  # or "fairy" (needs the fairy section below enabled + fairies.jar on the server).
   # Managed via the dashboard's Settings -> Channel Point Rewards section.
   # Leave empty to whitelist on any redemption (no gamemode change).
   rewards: []
@@ -52,9 +52,9 @@ logging:
   # Set to empty string to log to stdout/journal only (recommended for systemd).
   file: ""
 
-# Optional fairy role: viewers join as flying allays (adventure mode, datapack in
-# datapack/fairy plus three server mods; viewers need no mods). Off by default so servers without the datapack never get fairy
-# commands. See README -> Fairy role.
+# Optional fairy role: viewers join as flying allays (adventure mode). The server needs
+# fairies.jar in its mods folder; viewers need nothing. Off by default, so servers without
+# it never get fairy commands. See README -> Fairy role.
 fairy:
   enabled: false
   kick_on_expiry: true

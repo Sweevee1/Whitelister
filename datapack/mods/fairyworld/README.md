@@ -1,11 +1,18 @@
-# Fairy World 1.0.0
+# Fairies 2.0.0 (`fairies.jar`, mod id `fairyworld`)
 
-A small server-side Fabric mod for Minecraft 26.3 (CC0). Players with the entity tag
-`fairy` (set by the fairy data pack) never generate chunks. What that looks like for
-them is in the data pack's README, *Where fairies can fly*.
+The one file a server needs for the fairy role: a server-side Fabric mod for Minecraft 26.3.
+Our code is CC0. The jar also contains the [fairy data pack](../../fairy), the
+[patched Disguises mod](../disguises) and Fabric API (Apache-2.0), with their licences in
+`META-INF/licenses/`. Players with the entity tag `fairy` (set by the data pack) can fly and
+never generate chunks.
 
 ## How it works
 
+- `Flight` keeps the vanilla "may fly" ability and the flying speed (`fairy:config
+  flight_speed`) set for fairies. If something switches it off in the air (login, game
+  mode), they carry on flying.
+- `Setup` runs before the other mods and sets three keys in `config/disguises.json`.
+- `SleepStatusMixin` leaves fairies out when the game counts who must sleep.
 - `ChunkMapMixin` uses vanilla's switch for spectators when `spectators_generate_chunks`
   is off: a fairy loads nothing by themselves.
 - `FairyWorld` gives each fairy chunk tickets (one to load what they see, a smaller one to
@@ -28,10 +35,11 @@ them is in the data pack's README, *Where fairies can fly*.
 
 ## Build
 
-Needs JDK 25 and the folder of a Fabric 26.3 server that has been started once:
+Needs JDK 25, the folder of a Fabric 26.3 server that has been started once, the patched
+Disguises jar ([how to build it](../disguises)) and a [Fabric API](https://modrinth.com/mod/fabric-api) jar:
 
 ```
-python tools/build_fairyworld.py --server path/to/server
+python tools/build_fairyworld.py --server path/to/server --disguises path/to/disguises.jar --fabric-api path/to/fabric-api.jar
 ```
 
-The jar is `dist/fairyworld-1.0.0.jar`. Put it in the server's `mods/` folder.
+The result is `dist/fairies.jar`. Put it in the server's `mods/` folder.

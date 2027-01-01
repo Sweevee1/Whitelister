@@ -3,22 +3,17 @@
 A data pack for **Minecraft Java 26.3** (data pack format 121). Viewers join with a
 normal vanilla client: no client mods or resource packs.
 
-**It needs three server-side Fabric mods** (viewers still use a plain vanilla client):
+**It is not installed by itself.** It ships inside `fairies.jar`, a server-side Fabric mod
+([`datapack/mods/fairyworld`](../mods/fairyworld)) that also contains:
 
-- [Survival Fly](https://modrinth.com/mod/survival-fly) (with Fabric API, Balm and
-  Dillon Lib) gives fairies real creative-style flight. Simulating flight with
-  vanilla gravity tricks was tried first and never felt right.
-- **Disguises** ([Trexler180/mc-disguises](https://github.com/Trexler180/mc-disguises),
-  version 1.2.0 for 26.3, built with the small `disguiseYOffsets` patch that ships
-  next to this pack, see *Install*) makes other players see the fairy **as** an
-  allay. An allay entity teleported after the fairy every tick was tried first: it
-  lagged behind, got into the fairy's camera when flying backwards and swung
-  through their view on fast turns.
-- **Fairy World** (ours, in `datapack/mods/fairyworld`) keeps fairies from generating
-  chunks, and from ever attracting phantoms or pushing anyone. See *Where fairies can fly*.
-
-Without a mod, only the functions that call it fail to load (`function/flight/`,
-`function/disguise/`). Everything else still works.
+- **flight:** the game's own creative flight, switched on for fairies only. Simulating it
+  with vanilla gravity tricks was tried first and never felt right.
+- **Disguises** ([Trexler180/mc-disguises](https://github.com/Trexler180/mc-disguises) 1.2.0
+  with our [small patch](../mods/disguises)), which makes other players see the fairy **as**
+  an allay. An allay entity teleported after the fairy every tick lagged behind and got
+  into the fairy's camera.
+- the rule that fairies never generate chunks. See *Where fairies can fly*.
+- Fabric API, which Disguises needs.
 
 A fairy is an **adventure-mode** player who:
 
@@ -41,49 +36,18 @@ Slow Falling and no fall damage until they land, even if they log off on the way
 
 ## Install
 
-1. Back up the world.
-2. Install the server mods (Fabric server, 26.3): put these in the server's `mods/`
-   folder, all for Minecraft 26.3 / Fabric:
-   [Survival Fly](https://modrinth.com/mod/survival-fly),
-   [Fabric API](https://modrinth.com/mod/fabric-api),
-   [Balm](https://modrinth.com/mod/balm),
-   [Dillon Lib](https://modrinth.com/mod/dillon-lib), and the patched Disguises jar
-   (`disguises-1.2.0-yoffset.jar`: Disguises 1.2.0 from source plus
-   `fairy-yoffset.patch`, which adds the height offset and keeps an invisible
-   player's disguise visible), and `fairyworld-1.0.0.jar`
-   (`python tools/build_fairyworld.py --server <a Fabric 26.3 server folder>`).
-   Start the server once.
-3. **Lock Survival Fly down.** By default *every* player may use `/flight` and change
-   their own flight speed. In `config/survivalfly-common.toml` set
+The server must run Fabric for Minecraft 26.3, Fabric Loader 0.20.0 or newer, on Java 25.
 
-   ```toml
-   permissions = "gamemaster"        # only ops (and data packs / the console) can use /flight
-   flightSpeedModification = false   # players can't change their own speed
-   friendlyFlight = "off"            # taking damage must not switch a fairy's flight off
-   elytraFlight = false
-   ```
+1. Back up the world and stop the server.
+2. Put `fairies.jar` in the server's `mods/` folder ([how to build it](../mods/fairyworld/README.md#build)).
+   If an older fairy install is there, first remove its Survival Fly, Balm, Dillon Lib,
+   Disguises and Fairy World jars from `mods/`, and `fairy.zip` from `<world>/datapacks/`.
+3. Start the server.
 
-   then restart the server.
-4. In `config/disguises.json` set
+There is nothing to configure. The data pack loads by itself, and the mod writes the three
+settings it needs to `config/disguises.json`. Your own Fabric API jar can stay.
 
-   ```json
-   "disguiseYOffsets": { "minecraft:allay": 1.0 },
-   "showDisguiseActionBar": false,
-   "persistDisguises": false
-   ```
-
-   The offset raises the allay 1 block, to the fairy's chest. Without it the allay
-   sits at their feet. With `persistDisguises` off nobody keeps a disguise over a
-   relog: the pack puts it back on every fairy that joins. Leave the permission
-   levels at their defaults (2 and up) so only ops and data packs can disguise.
-   Restart the server.
-5. Copy the `fairy` folder or `fairy.zip` into `<world>/datapacks/`.
-6. Run `/reload`, or restart the server. Check with `/datapack list enabled`. If it
-   shows as available but not enabled, run `/datapack enable "file/fairy"` (use
-   `"file/fairy.zip"` for the zip).
-7. Optional: `/tag <you> add fairy_target` to get a chat line whenever a fairy pings
-   something.
-8. Recommended gamerule: see **Side effects** below.
+Optional: `/tag <you> add fairy_target` to get a chat line whenever a fairy pings something.
 
 ## Controls (for the viewer)
 
@@ -185,7 +149,6 @@ They are only written when missing, so you can change them live and they survive
 ```mcfunction
 # Flight speed in percent (whole number, 1 to 100): 25 = creative, 10 = about walking.
 data modify storage fairy:config flight_speed set value 25
-function fairy:config/apply
 
 # Cooldowns and durations (seconds)
 scoreboard players set #cd_heal fairy_cfg 60      # also #cd_speed #cd_haste #cd_nightvision #cd_light #cd_ping #cd_sparkle
@@ -199,7 +162,7 @@ function fairy:config/reset
 ```
 
 The allay's height above the fairy's feet is `disguiseYOffsets` in the Disguises
-config (server restart to change). Cast effects, the sparkle and the trail are drawn
+config; the mod sets it at every start. Cast effects, the sparkle and the trail are drawn
 at that height, and only for other players.
 
 The item lore states the default cooldowns and durations. If you change `#cd_*` or
@@ -207,12 +170,9 @@ The item lore states the default cooldowns and durations. If you change `#cd_*` 
 
 ## How it works
 
-- **Flight:** `fairy:start` runs `flight enable @s` and `flightspeed set <flight_speed> @s`
-  from Survival Fly, which sets the vanilla "may fly" ability. Once a second the pack
-  checks the ability is still on and turns it back on if not. `fairy:end` runs
-  `flightspeed reset` and `flight disable` (only for players who really were fairies).
-  The mod commands live in `function/flight/` on their own, so if the mod is missing
-  only those functions fail to load.
+- **Flight:** the mod gives every player with the `fairy` tag the vanilla "may fly"
+  ability, and takes it away when the tag goes. There is no command for it. Creative and
+  spectator players are left alone.
 - **Can't change the world:**
   - `block_interaction_range` and `entity_interaction_range` are set to 0 with modifiers.
   - Weakness 255 and adventure mode back this up.
@@ -238,7 +198,7 @@ The item lore states the default cooldowns and durations. If you change `#cd_*` 
 | They keep generated chunks loaded around them | They never generate new ones. Mobs don't spawn because of them, only around real players. |
 | Hostile mobs near a fairy (24 blocks) are put on the `fairies` team so they ignore fairies | They still attack everyone else. While calmed they don't push the streamer (team collision rule `pushOtherTeams`), and they go back to normal within a second once no fairy is within 32 blocks. Only mobs with no team are touched. |
 | Phantoms spawn for players who haven't slept | The Fairy World mod keeps fairies' real "time since rest" statistic at 0, so they never cause phantoms. |
-| They count towards the sleep percentage | `/gamerule players_sleeping_percentage 0` lets the streamer skip the night alone (any one sleeper is enough) |
+| They can't sleep | The mod doesn't count them, so they never stop anyone from skipping the night. |
 | They can set off pressure plates, tripwires and sculk sensors | They fly, so they rarely touch the ground. Build with this in mind. |
 | They could trample farmland | Trampling isn't caused by fall *damage*, so `fall_damage_multiplier 0` doesn't stop it. Fairies usually hover; `/gamerule mob_griefing false` stops mob trampling only. Fence off important farms. |
 | Their **own** items (if they had any) still work in the air (food, potions, ender pearls, bows) | Viewers normally join with empty inventories. Clear returning guests with `/clear`. |
@@ -255,7 +215,6 @@ data/fairy/function/
   load, tick, active, second        setup + the tick loop (cheap with no fairies online)
   start, end                        the public entry points
   config/                           derive, apply, reset
-  flight/                           Survival Fly calls: enable, disable, speed, check
   player/                           effects, attributes, verify, rejoin/respawn recovery, welcome
   disguise/                         Disguises mod calls: on (allay with the name), off
   landing/                          float down safely after the role ends

@@ -1,4 +1,5 @@
-"""Validate the fairy datapack and zip it for release.
+"""Validate the fairy datapack, or zip it for a look. Servers need fairies.jar instead
+(tools/build_fairyworld.py): the zip alone has no flight or allay.
 
   python tools/build_datapack.py            -> dist/fairy.zip
   python tools/build_datapack.py --check    -> validate only
