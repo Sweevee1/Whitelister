@@ -43,7 +43,6 @@ from .twitch_client import (
     build_auth_url,
     exchange_code,
     get_broadcaster_id,
-    get_rewards,
 )
 
 FAIRY_DISABLED_MSG = (
@@ -695,14 +694,8 @@ if (window.opener) {{
         client = twitch_state["client"]
         if not client:
             return jsonify({"status": "error", "message": "Not connected to Twitch"}), 400
-        cfg = store.read()
-        twitch_cfg = cfg.get("twitch", {})
         try:
-            rewards = get_rewards(
-                twitch_cfg["client_id"],
-                twitch_cfg["access_token"],
-                twitch_cfg["broadcaster_id"],
-            )
+            rewards = client.get_rewards()
         except Exception as e:
             logger.error("Failed to fetch rewards: %s", e)
             return jsonify({"status": "error", "message": "Failed to fetch rewards"}), 502
