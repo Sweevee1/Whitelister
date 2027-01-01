@@ -70,23 +70,23 @@ Use the **Players** tab to add or remove people by hand, optionally with a role.
 
 An optional extra role for viewers. A **fairy** joins in adventure mode and looks like a flying allay with their name above it to everyone else. They fly like in creative and can't break, place, open or pick up anything. With the ability items in their hotbar (or `/trigger` commands) they can send buffs to the closest player, place temporary lights and ping blocks. Viewers use a normal vanilla client with no mods or resource packs.
 
-It runs on a data pack plus three server-side Fabric mods: [Survival Fly](https://modrinth.com/mod/survival-fly) for flight, a patched build of [Disguises](https://github.com/Trexler180/mc-disguises) for the allay, and our own [Fairy World](datapack/mods/fairyworld), which keeps fairies from generating new chunks.
+It runs on one server-side file, `fairies.jar`. It contains the data pack, flight, the allay look (a patched build of [Disguises](https://github.com/Trexler180/mc-disguises)) and a rule that keeps fairies from generating new chunks.
 
-**Install the mods and data pack**
+**Install it** (the server must run Fabric for Minecraft 26.3, Loader 0.20.0 or newer, on Java 25)
 
-1. Back up your world.
-2. Install the server mods and set their configs, as described in the data pack's [README](datapack/fairy/README.md#install). Don't skip the Survival Fly config: by default every player can use `/flight`. Build steps for the other two are in [`datapack/mods`](datapack/mods).
-3. Download `fairy.zip` from the [releases page](https://github.com/Sweevee1/Whitelister/releases), or build it with `python tools/build_datapack.py`. The source is in [`datapack/fairy`](datapack/fairy).
-4. In AMP's file manager, upload it to `world/datapacks/`.
-5. In the console, run `reload`, then `datapack list enabled`. If it is only listed as available, run `datapack enable "file/fairy.zip"`.
-6. Optional: `tag <you> add fairy_target`, to get a chat line whenever a fairy pings something.
-7. Optional: `gamerule players_sleeping_percentage 0`, so fairies don't block you from skipping the night.
+1. Back up your world and stop the server.
+2. In AMP's file manager, upload `fairies.jar` to the `mods` folder. [How to build it](datapack/mods/fairyworld/README.md#build).
+3. Start the server. There is nothing to configure.
+
+**Without mods:** [`datapack/fairy-zip`](datapack/fairy-zip) is a plain data pack instead. It is simpler to add, but its fairies are spectators: they fly through walls and can see caves. Use one or the other, never both.
+
+Optional: `tag <you> add fairy_target`, to get a chat line whenever a fairy pings something. If you installed fairies the old way, see the data pack's [README](datapack/fairy/README.md#install) for what to remove first.
 
 **Turn it on in Whitelister:** **Settings → Fairy role → Enable**, save, then set a reward's role to `✦ Fairy`.
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `fairy.enabled` | `false` | Off by default, so servers without the data pack never get fairy commands |
+| `fairy.enabled` | `false` | Off by default, so servers without `fairies.jar` never get fairy commands |
 | `fairy.kick_on_expiry` | `true` | Kick the fairy when their time runs out |
 | `fairy.expiry_message` | `Your fairy time is up. Thanks for visiting! ✦` | Kick reason (one line, max 200 characters) |
 
@@ -98,7 +98,7 @@ What Whitelister sends to the console:
 
 **Permanent players are protected:** a redemption naming someone on your Minecraft whitelist whom Whitelister doesn't track (you, for example) is ignored, whatever the reward's role. You can still change them from the Players tab.
 
-Roles are stored in the database, so a restart doesn't forget who is a fairy. The data pack's own [README](datapack/fairy/README.md) covers controls, powers, tuning and side effects. For example, fairies still count as players for sleeping and pressure plates.
+Roles are stored in the database, so a restart doesn't forget who is a fairy. The data pack's own [README](datapack/fairy/README.md) covers controls, powers, tuning and side effects. For example, fairies can still set off pressure plates.
 
 ## Settings
 

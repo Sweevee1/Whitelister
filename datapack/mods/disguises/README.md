@@ -24,3 +24,5 @@ gradle build -x test
 ```
 
 The jar is `build/libs/disguises-1.2.0.jar` (for Minecraft 26.3).
+
+Don't install it by itself: `tools/build_fairyworld.py` packs it into `fairies.jar`.
