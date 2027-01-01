@@ -28,6 +28,7 @@ class TwitchEventSubClient:
         self._status = "connecting"
         self._stop = threading.Event()
         self._reconnect_url = None
+        self._refresh_lock = threading.Lock()
 
     def start(self):
         t = threading.Thread(target=self._run_loop, daemon=True, name="twitch-eventsub")
@@ -138,6 +139,25 @@ class TwitchEventSubClient:
             "Content-Type": "application/json",
         }
 
+    def _helix(self, method, path, **kwargs):
+        """Call the Twitch API. Access tokens last a few hours, so on a 401 renew the
+        token and try once more."""
+        token = self._access_token
+        resp = requests.request(method, f"{HELIX}{path}", headers=self._headers(),
+                                timeout=10, **kwargs)
+        if resp.status_code == 401 and self._refresh_tokens(token):
+            resp = requests.request(method, f"{HELIX}{path}", headers=self._headers(),
+                                    timeout=10, **kwargs)
+        return resp
+
+    def get_rewards(self):
+        """The channel's custom rewards as [{"id", "title"}]. Raises on API errors."""
+        resp = self._helix("GET", "/channel_points/custom_rewards",
+                           params={"broadcaster_id": self._broadcaster_id})
+        resp.raise_for_status()
+        return [{"id": r["id"], "title": r["title"]}
+                for r in resp.json().get("data", [])]
+
     def _subscribe(self, ws, session_id):
         payload = {
             "type": "channel.channel_points_custom_reward_redemption.add",
@@ -145,11 +165,7 @@ class TwitchEventSubClient:
             "condition": {"broadcaster_user_id": self._broadcaster_id},
             "transport": {"method": "websocket", "session_id": session_id},
         }
-        resp = requests.post(f"{HELIX}/eventsub/subscriptions",
-                             headers=self._headers(), json=payload, timeout=10)
-        if resp.status_code == 401 and self._refresh_tokens():
-            resp = requests.post(f"{HELIX}/eventsub/subscriptions",
-                                 headers=self._headers(), json=payload, timeout=10)
+        resp = self._helix("POST", "/eventsub/subscriptions", json=payload)
         if resp.status_code in (200, 202):
             logger.info("Subscribed to channel points redemptions (broadcaster %s)",
                         self._broadcaster_id)
@@ -157,7 +173,15 @@ class TwitchEventSubClient:
         logger.error("Subscribe failed: %s %s", resp.status_code, resp.text)
         return False
 
-    def _refresh_tokens(self):
+    def _refresh_tokens(self, rejected_token):
+        """Renew the access token. The EventSub thread and a dashboard request can both
+        get here with the same rejected token; only the first one renews it."""
+        with self._refresh_lock:
+            if self._access_token != rejected_token:
+                return True
+            return self._renew_token()
+
+    def _renew_token(self):
         try:
             resp = requests.post(TWITCH_TOKEN_URL, data={
                 "grant_type": "refresh_token",
@@ -212,13 +236,3 @@ def get_broadcaster_id(client_id, access_token, channel_name):
     if not users:
         raise ValueError(f"Twitch channel '{channel_name}' not found")
     return users[0]["id"]
-
-
-def get_rewards(client_id, access_token, broadcaster_id):
-    resp = requests.get(f"{HELIX}/channel_points/custom_rewards",
-                        headers={"Authorization": f"Bearer {access_token}",
-                                 "Client-Id": client_id},
-                        params={"broadcaster_id": broadcaster_id}, timeout=10)
-    resp.raise_for_status()
-    return [{"id": r["id"], "title": r["title"]}
-            for r in resp.json().get("data", [])]
