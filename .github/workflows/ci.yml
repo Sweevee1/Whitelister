@@ -25,7 +25,5 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Validate datapacks
-        run: |
-          python tools/build_datapack.py --check
-          python tools/build_datapack.py --pack fairy-zip --check
+      - name: Validate datapack
+        run: python tools/build_datapack.py --check

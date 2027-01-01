@@ -53,7 +53,7 @@ logging:
   file: ""
 
 # Optional fairy role: viewers join as flying allays (adventure mode). The server needs
-# fairies.jar in its mods folder, or the fairies.zip data pack; viewers need nothing. Off by default, so servers without
+# fairies.jar in its mods folder; viewers need nothing. Off by default, so servers without
 # it never get fairy commands. See README -> Fairy role.
 fairy:
   enabled: false
