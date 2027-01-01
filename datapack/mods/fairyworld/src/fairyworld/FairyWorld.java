@@ -27,7 +27,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Players with the entity tag "fairy" never generate chunks.
+ * Players with the entity tag "fairy" can fly (see Flight) and never generate chunks.
  *
  * They load nothing the normal way (ChunkMapMixin). Instead each fairy holds one ticket,
  * and only while every chunk that ticket loads is generated already.
@@ -88,7 +88,7 @@ public final class FairyWorld implements ModInitializer {
         Registry.register(BuiltInRegistries.TICKET_TYPE,
                 Identifier.fromNamespaceAndPath("fairyworld", "simulate"), SIMULATE);
         QuietSteps.start();
-        LOGGER.info("Fairies never generate chunks");
+        LOGGER.info("Fairies are ready");
     }
 
     /** Bound to generated chunks: a fairy, or somebody who was one a moment ago. */
@@ -96,7 +96,7 @@ public final class FairyWorld implements ModInitializer {
         return isTagged(player) || FAIRIES.containsKey(player.getUUID());
     }
 
-    private static boolean isTagged(ServerPlayer player) {
+    public static boolean isTagged(ServerPlayer player) {
         return player.entityTags().contains(TAG) || player.entityTags().contains(LANDING_TAG);
     }
 
@@ -114,6 +114,7 @@ public final class FairyWorld implements ModInitializer {
             CHUNKS.keySet().removeIf(level -> level.getServer() != server);
             return;
         }
+        Flight.readSpeed(server);
         int now = server.getTickCount();
         int view = viewDistance(server);
         if (view != currentView) {
@@ -125,7 +126,10 @@ public final class FairyWorld implements ModInitializer {
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             Fairy f = FAIRIES.get(player.getUUID());
             if (isTagged(player) || f != null && now - f.lastTagged < GRACE_TICKS) {
-                if (f == null) FAIRIES.put(player.getUUID(), f = new Fairy());
+                if (f == null) {
+                    FAIRIES.put(player.getUUID(), f = new Fairy());
+                    player.level().updateSleepingPlayerList();
+                }
                 if (isTagged(player)) f.lastTagged = now;
                 tickFairy(f, player, now);
             } else if (f != null) {
@@ -133,6 +137,7 @@ public final class FairyWorld implements ModInitializer {
                 leaveTeamAsAllay(server, player);
                 release(f);
                 FAIRIES.remove(player.getUUID());
+                player.level().updateSleepingPlayerList();
                 // Back to loading and seeing chunks like everyone else.
                 player.level().getChunkSource().move(player);
             }
@@ -155,6 +160,8 @@ public final class FairyWorld implements ModInitializer {
             f.wall.forget();
             level.getChunkSource().move(player);
         }
+        if (player.entityTags().contains(TAG)) Flight.on(player);
+        else Flight.off(player);
         // Phantoms hunt players who haven't slept; fairies never do.
         if (now % 20 == 0 && player.entityTags().contains(TAG)) {
             player.resetStat(Stats.CUSTOM.get(Stats.TIME_SINCE_REST));

@@ -1,12 +1,18 @@
 {
   "schemaVersion": 1,
   "id": "fairyworld",
-  "version": "1.0.0",
-  "name": "Fairy World",
-  "description": "Players tagged 'fairy' never generate chunks: they can fly anywhere that is already generated.",
+  "version": "2.0.0",
+  "name": "Fairies",
+  "description": "Twitch viewers as flying allays. Contains the fairy data pack, flight, the allay disguise and the rule that fairies never generate chunks.",
   "license": "CC0-1.0",
   "environment": "server",
-  "entrypoints": { "main": ["fairyworld.FairyWorld"] },
+  "entrypoints": { "preLaunch": ["fairyworld.Setup"], "main": ["fairyworld.FairyWorld"] },
   "mixins": ["fairyworld.mixins.json"],
-  "depends": { "fabricloader": ">=0.20.0", "minecraft": "~26.3", "java": ">=25" }
+  "depends": {
+    "fabricloader": ">=0.20.0",
+    "minecraft": "~26.3",
+    "java": ">=25",
+    "fabric-api": "*",
+    "disguises": "*"
+  }
 }

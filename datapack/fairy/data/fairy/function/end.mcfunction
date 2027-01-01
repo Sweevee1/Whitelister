@@ -9,10 +9,8 @@ execute unless entity @s[type=player] run return fail
 # Effects: only clear them if this player really was a fairy, so a normal
 # player's own potion effects are never touched.
 execute if entity @s[tag=fairy] run function fairy:player/clear_effects
-# Flight off (Survival Fly mod). Only for real fairies, so it never touches the
-# streamer or anyone else's own flight.
-execute if entity @s[tag=fairy] run function fairy:flight/disable
-# Allay disguise off (Disguises mod), same rule.
+# Allay disguise off (Disguises mod). Only for real fairies, so it never touches
+# anyone else's. Flight ends by itself when the tag goes (our mod).
 execute if entity @s[tag=fairy] run function fairy:disguise/off
 # Back to a normal player, without falling to their death.
 gamemode survival @s[tag=fairy,gamemode=adventure]

@@ -3,8 +3,7 @@
 #  Scoreboards, teams and DEFAULT CONFIG.
 #  Config values are only written when missing, so values you change at runtime
 #  (with /scoreboard or /data) survive /reload. Run `function fairy:config/reset`
-#  to go back to these defaults, and `function fairy:config/apply` after changing
-#  flight_speed so online fairies pick it up.
+#  to go back to these defaults.
 # ============================================================================
 
 # --- internal objectives ----------------------------------------------------
@@ -74,11 +73,11 @@ scoreboard players set #1000 fairy_cfg 1000
 data merge storage fairy:powers {heal:{power:"heal",slot:1,effect:"regeneration"},speed:{power:"speed",slot:2,effect:"speed"},haste:{power:"haste",slot:3,effect:"haste"},nightvision:{power:"nightvision",slot:4,effect:"night_vision"},light:{power:"light",slot:5,effect:"fire_resistance"},ping:{power:"ping",slot:6,effect:"conduit_power"},sparkle:{power:"sparkle",slot:7,effect:"luck"}}
 
 # ============================================================================
-#  CONFIG  (edit here, or change live and run fairy:config/apply)
+#  CONFIG  (edit here, or change live)
 # ============================================================================
-# Flight comes from the Survival Fly server mod (double-tap SPACE, like creative).
+# Flight comes from our mod (double-tap SPACE, like creative): players tagged "fairy" can fly.
 #   flight_speed  percentage, 1 to 100. 25 = creative flying speed (10.9 b/s);
-#                 10 is about walking speed. Apply with fairy:config/apply.
+#                 10 is about walking speed. Works at once.
 execute unless data storage fairy:config flight_speed run data modify storage fairy:config flight_speed set value 25
 # (Older versions of this pack simulated flight; remove their settings.)
 data remove storage fairy:config rise_gravity
