@@ -1,0 +1,90 @@
+{
+  "type": "minecraft:multi_action",
+  "title": {
+    "text": "✦ Fairy powers ✦",
+    "color": "light_purple"
+  },
+  "external_title": {
+    "text": "✦ Fairy powers"
+  },
+  "columns": 2,
+  "actions": [
+    {
+      "label": {
+        "text": "Heal",
+        "color": "green"
+      },
+      "tooltip": "Regeneration for the closest player",
+      "action": {
+        "type": "minecraft:run_command",
+        "command": "trigger fairy_heal"
+      }
+    },
+    {
+      "label": {
+        "text": "Speed",
+        "color": "aqua"
+      },
+      "tooltip": "Speed for the closest player",
+      "action": {
+        "type": "minecraft:run_command",
+        "command": "trigger fairy_speed"
+      }
+    },
+    {
+      "label": {
+        "text": "Haste",
+        "color": "gold"
+      },
+      "tooltip": "Haste for the closest player",
+      "action": {
+        "type": "minecraft:run_command",
+        "command": "trigger fairy_haste"
+      }
+    },
+    {
+      "label": {
+        "text": "Night Vision",
+        "color": "blue"
+      },
+      "tooltip": "Night Vision for the closest player",
+      "action": {
+        "type": "minecraft:run_command",
+        "command": "trigger fairy_nightvision"
+      }
+    },
+    {
+      "label": {
+        "text": "Light",
+        "color": "yellow"
+      },
+      "tooltip": "A light where you are",
+      "action": {
+        "type": "minecraft:run_command",
+        "command": "trigger fairy_light"
+      }
+    },
+    {
+      "label": {
+        "text": "Ping",
+        "color": "red"
+      },
+      "tooltip": "Mark the block you look at",
+      "action": {
+        "type": "minecraft:run_command",
+        "command": "trigger fairy_ping"
+      }
+    },
+    {
+      "label": {
+        "text": "Sparkle",
+        "color": "light_purple"
+      },
+      "tooltip": "Just for fun",
+      "action": {
+        "type": "minecraft:run_command",
+        "command": "trigger fairy_sparkle"
+      }
+    }
+  ]
+}

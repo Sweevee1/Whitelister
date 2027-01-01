@@ -68,24 +68,27 @@ def build(root: str, out: str) -> None:
     os.makedirs(os.path.dirname(out), exist_ok=True)
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         for dirpath, _dirs, files in os.walk(root):
-            for name in sorted(files):
+            for name in sorted(f for f in files if f != "README.md"):
                 path = os.path.join(dirpath, name)
                 z.write(path, os.path.relpath(path, root).replace(os.sep, "/"))
 
 
 def main() -> int:
     ap = argparse.ArgumentParser()
+    ap.add_argument("--pack", default="fairy", choices=["fairy", "fairy-zip"],
+                    help="fairy-zip is the version that needs no mods")
     ap.add_argument("--check", action="store_true", help="validate only")
     ap.add_argument("--out", default=os.path.join("dist", "fairy.zip"))
     args = ap.parse_args()
-    errors = validate(ROOT)
+    root = os.path.join(os.path.dirname(ROOT), args.pack)
+    errors = validate(root)
     for e in errors:
         print("ERROR", e)
     if errors:
         return 1
     print("datapack OK")
     if not args.check:
-        build(ROOT, args.out)
+        build(root, args.out)
         print("wrote", args.out)
     return 0
 

@@ -78,6 +78,8 @@ It runs on one server-side file, `fairies.jar`. It contains the data pack, fligh
 2. In AMP's file manager, upload `fairies.jar` to the `mods` folder. [How to build it](datapack/mods/fairyworld/README.md#build).
 3. Start the server. There is nothing to configure.
 
+**Without mods:** [`datapack/fairy-zip`](datapack/fairy-zip) is a plain data pack instead. It is simpler to add, but its fairies are spectators: they fly through walls and can see caves. Use one or the other, never both.
+
 Optional: `tag <you> add fairy_target`, to get a chat line whenever a fairy pings something. If you installed fairies the old way, see the data pack's [README](datapack/fairy/README.md#install) for what to remove first.
 
 **Turn it on in Whitelister:** **Settings → Fairy role → Enable**, save, then set a reward's role to `✦ Fairy`.
