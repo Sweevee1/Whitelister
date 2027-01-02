@@ -344,3 +344,50 @@ def test_failed_fairy_start_is_queued_for_retry(make_app):
     amp.fail_on = {"fairy:start"}
     client.post("/whitelist", json={"username": "Fae", "role": "fairy"})
     assert make_app.state["retry_joins"].snapshot() == ["Fae"]
+
+
+# ── A viewer's redemption had the wrong name, so the streamer adds them by hand ──────────
+
+FAIRY_START = ["gamemode adventure {0}", "execute as {0} run function fairy:start"]
+
+
+def _adds(name):
+    return [f"whitelist add {name}"] + [c.format(name) for c in FAIRY_START]
+
+
+def _players(client):
+    return {p["username"]: p["role"] for p in client.get("/whitelist").get_json()["players"]}
+
+
+def test_manual_add_after_an_invalid_name(make_app, monkeypatch):
+    client, amp, twitch = _twitch_app(make_app, monkeypatch)
+    for typed in ("my name is Fae!", "", "ab", "Fae\nop Fae", "x" * 17):
+        assert not twitch["on_redemption"](typed, "fairy")
+    assert amp.commands == [] and _players(client) == {}
+    res = client.post("/whitelist", json={"username": " Fae_1 ", "role": "fairy"})
+    assert res.status_code == 200
+    assert amp.commands == _adds("Fae_1") and _players(client) == {"Fae_1": "fairy"}
+
+
+def test_manual_add_after_a_valid_but_wrong_name(make_app, monkeypatch):
+    client, amp, twitch = _twitch_app(make_app, monkeypatch)
+    assert twitch["on_redemption"]("Typo_Name", "fairy")
+    client.post("/whitelist", json={"username": "Right_Name", "role": "fairy"})
+    assert _players(client) == {"Typo_Name": "fairy", "Right_Name": "fairy"}
+    amp.commands.clear()
+    assert client.delete("/whitelist/Typo_Name").status_code == 200
+    assert "whitelist remove Typo_Name" in amp.commands
+    assert not any("Right_Name" in c for c in amp.commands)
+    assert _players(client) == {"Right_Name": "fairy"}
+
+
+def test_manual_add_and_redemption_are_the_same_guest(make_app, monkeypatch):
+    """Other capitals or a later redemption must not make a second entry or end the role."""
+    client, amp, twitch = _twitch_app(make_app, monkeypatch)
+    client.post("/whitelist", json={"username": "fae_one", "role": "fairy", "duration_seconds": 60})
+    make_app.state["whitelist_cache"][:] = ["Fae_One"]  # the server knows the real spelling
+    assert twitch["on_redemption"]("FAE_ONE", "fairy")
+    client.post("/whitelist", json={"username": "Fae_One"})  # more time, same role
+    assert list(_players(client).values()) == ["fairy"]
+    assert not any("fairy:end" in c or "kick" in c for c in amp.commands)
+    assert client.get("/whitelist").get_json()["permanent_players"] == []

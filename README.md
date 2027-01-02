@@ -64,7 +64,7 @@ The header shows a status icon for each connection. Twitch tokens are saved auto
 
 Each reward can grant a different gamemode. The gamemode applies when the player joins the server.
 
-Use the **Players** tab to add or remove people by hand, optionally with a role. Each guest shows their role. **Permanently Whitelisted** lists names on your Minecraft whitelist that Whitelister does not track, such as ones you added through the console.
+Use the **Players** tab to add or remove people by hand, optionally with a role, for example when a viewer mistyped their name. With the fairy role on, new names start on `✦ Fairy`; names already on the list keep their role unless you pick another. Each guest shows their role. **Permanently Whitelisted** lists names on your Minecraft whitelist that Whitelister does not track, such as ones you added through the console.
 
 ## Fairy role
 
