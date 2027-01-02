@@ -8,5 +8,5 @@ execute unless items entity @s container.2 *[custom_data~{fairy_power:"speed",fa
 execute unless items entity @s container.3 *[custom_data~{fairy_power:"haste",fairy_v:3}] run function fairy:item/restore with storage fairy:powers haste
 execute unless items entity @s container.4 *[custom_data~{fairy_power:"nightvision",fairy_v:3}] run function fairy:item/restore with storage fairy:powers nightvision
 execute unless items entity @s container.5 *[custom_data~{fairy_power:"light",fairy_v:3}] run function fairy:item/restore with storage fairy:powers light
-execute unless items entity @s container.6 *[custom_data~{fairy_power:"ping",fairy_v:3}] run function fairy:item/restore with storage fairy:powers ping
+execute unless items entity @s container.6 *[custom_data~{fairy_power:"ping",fairy_v:4}] run function fairy:item/restore with storage fairy:powers ping
 execute unless items entity @s container.7 *[custom_data~{fairy_power:"sparkle",fairy_v:3}] run function fairy:item/restore with storage fairy:powers sparkle

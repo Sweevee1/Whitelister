@@ -49,4 +49,5 @@ scoreboard players reset @s fairy_cd_haste
 scoreboard players reset @s fairy_cd_nightvision
 scoreboard players reset @s fairy_cd_light
 scoreboard players reset @s fairy_cd_ping
+scoreboard players reset @s fairy_ping_used
 scoreboard players reset @s fairy_cd_sparkle
