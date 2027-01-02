@@ -31,7 +31,8 @@ never generate chunks.
   blocks around them. About one frame of each step is left: next to nothing on grass, a faint
   tick on stone. Movement is untouched.
 - `FairyCommands` lets fairies type only their power triggers, and offers their client nothing else.
-  Commands run by the console or a data pack are not affected, and neither are ops.
+  Nobody can type commands in the first 10 seconds after joining, because a new viewer isn't a fairy
+  yet then. Commands run by the console or a data pack are not affected, and neither are ops.
 - Fairies are kept in adventure mode (not ops) and inside the world border, rounded out to whole
   blocks because that is where clients stop.
 - It sets fairies' `time_since_rest` statistic to 1 every second (phantoms). Not 0: sleep data packs read

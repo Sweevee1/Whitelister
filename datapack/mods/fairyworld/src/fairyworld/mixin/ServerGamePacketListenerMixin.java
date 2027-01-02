@@ -16,16 +16,17 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(ServerGamePacketListenerImpl.class)
 abstract class ServerGamePacketListenerMixin {
     @Shadow public ServerPlayer player;
+    @Shadow private int tickCount;
 
     @Inject(method = "performUnsignedChatCommand", at = @At("HEAD"), cancellable = true)
     private void fairyworld$powersOnly(String command, CallbackInfo ci) {
-        if (!FairyCommands.mayType(player, command)) ci.cancel();
+        if (!FairyCommands.mayType(player, command, tickCount)) ci.cancel();
     }
 
     @Inject(method = "performSignedChatCommand", at = @At("HEAD"), cancellable = true)
     private void fairyworld$powersOnly(ServerboundChatCommandSignedPacket packet, LastSeenMessages seen,
             CallbackInfo ci) {
-        if (!FairyCommands.mayType(player, packet.command())) ci.cancel();
+        if (!FairyCommands.mayType(player, packet.command(), tickCount)) ci.cancel();
     }
 
     @Inject(method = "handleCustomCommandSuggestions", at = @At("HEAD"), cancellable = true)

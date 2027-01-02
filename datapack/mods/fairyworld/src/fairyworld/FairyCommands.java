@@ -13,6 +13,8 @@ import net.minecraft.server.level.ServerPlayer;
 /**
  * The only commands a fairy can type are their own powers. Other data packs give every player
  * triggers (camera mode, weather and so on), and those are not for guests.
+ * Somebody who just joined may be about to become a fairy (Whitelister needs a few seconds to see
+ * the join), so for a moment nobody but ops can type commands.
  * Commands that the console or a data pack runs on a fairy are not affected, and neither are ops.
  */
 public final class FairyCommands {
@@ -20,6 +22,8 @@ public final class FairyCommands {
             List.of("heal", "speed", "haste", "nightvision", "light", "ping", "sparkle");
     private static final Pattern ALLOWED =
             Pattern.compile("trigger fairy_(" + String.join("|", POWERS) + ")( (add|set) -?\\d+)?");
+
+    private static final int JOIN_TICKS = 200;
 
     public static boolean isLimited(ServerPlayer player) {
         return FairyWorld.isFairy(player) && !isOp(player);
@@ -29,10 +33,14 @@ public final class FairyCommands {
         return player.level().getServer().getPlayerList().isOp(player.nameAndId());
     }
 
-    /** False (and the player is told) if this player may not type this command. */
-    public static boolean mayType(ServerPlayer player, String command) {
-        if (!isLimited(player) || ALLOWED.matcher(command.strip()).matches()) return true;
-        player.sendSystemMessage(Component.literal("✦ Fairies can't use commands")
+    /** False (and the player is told) if this player may not type this command.
+     *  ticksOnline counts from the join; dying doesn't restart it. */
+    public static boolean mayType(ServerPlayer player, String command, int ticksOnline) {
+        if (ALLOWED.matcher(command.strip()).matches()) return true;
+        boolean fairy = isLimited(player);
+        if (!fairy && (ticksOnline >= JOIN_TICKS || isOp(player))) return true;
+        player.sendSystemMessage(Component.literal(fairy ? "✦ Fairies can't use commands"
+                        : "✦ You just joined: commands work in a few seconds")
                 .withStyle(ChatFormatting.LIGHT_PURPLE), true);
         return false;
     }

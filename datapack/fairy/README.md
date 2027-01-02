@@ -95,6 +95,8 @@ slot. You can also type the command, or click the buttons in the welcome message
 **These are the only commands a fairy can use.** Everything else is refused, such as `/msg`, `/list` and
 the triggers that other data packs give to every player (camera mode, weather). Normal chat works. Ops keep
 all their commands, and so do the console and data packs when they run something on a fairy.
+Everybody else has to wait 10 seconds after joining before commands work, so a new viewer can't use them
+before they become a fairy.
 
 | Slot | Item looks like | Command |
 |---|---|---|
