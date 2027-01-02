@@ -1045,6 +1045,10 @@
             return [...document.querySelectorAll('#playerList .player-card, #permanentList .player-card')]
                 .some(card => card.id.replace(/^(perm-)?card-/, '').toLowerCase() === name);
         }
+        function isPermanentPlayer(name) {
+            return [...document.querySelectorAll('#permanentList .player-card')]
+                .some(card => card.id.replace(/^perm-card-/, '').toLowerCase() === name.toLowerCase());
+        }
         function suggestRole() {
             const known = isKnownPlayer(document.getElementById('usernameInput').value);
             addRole.options[0].textContent = known ? 'Keep current role' : 'No role';
@@ -1072,6 +1076,10 @@
             if (role) body.role = role;
             btn.disabled = true; btn.textContent = 'Adding…';
             try {
+                await refreshPlayers();  // the list on the page may be a few seconds old
+                if (isPermanentPlayer(username) && !confirm(
+                    `${username} is permanently whitelisted. Adding them here makes them a timed guest: ` +
+                    'they are removed from the whitelist when the time runs out.\n\nAdd them anyway?')) return;
                 const res  = await fetch('/whitelist', {
                     method: 'POST', headers: authHeaders(),
                     body: JSON.stringify(body),
