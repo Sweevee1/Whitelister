@@ -33,6 +33,8 @@ scoreboard objectives add fairy_cd_nightvision dummy
 scoreboard objectives add fairy_cd_light dummy
 scoreboard objectives add fairy_cd_ping dummy
 scoreboard objectives add fairy_cd_sparkle dummy
+# Pings used and not back yet (see power/ping/try).
+scoreboard objectives add fairy_ping_used dummy
 
 # --- power triggers (/trigger <name>) -----------------------------------------
 scoreboard objectives add fairy_heal trigger
@@ -105,6 +107,9 @@ execute unless score #cd_nightvision fairy_cfg = #cd_nightvision fairy_cfg run s
 execute unless score #cd_light fairy_cfg = #cd_light fairy_cfg run scoreboard players set #cd_light fairy_cfg 20
 execute unless score #cd_ping fairy_cfg = #cd_ping fairy_cfg run scoreboard players set #cd_ping fairy_cfg 5
 execute unless score #cd_sparkle fairy_cfg = #cd_sparkle fairy_cfg run scoreboard players set #cd_sparkle fairy_cfg 5
+
+# Pings a fairy can hold. Each used one comes back after #cd_ping seconds, one at a time.
+execute unless score #ping_charges fairy_cfg = #ping_charges fairy_cfg run scoreboard players set #ping_charges fairy_cfg 3
 
 # RECEIVE cooldown (seconds): after a player gets a buff (heal, speed, haste,
 # night vision) from any fairy, they can't get another one for this long, so

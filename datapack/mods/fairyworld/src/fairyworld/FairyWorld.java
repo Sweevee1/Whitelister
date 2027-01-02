@@ -4,6 +4,7 @@ import fairyworld.GeneratedChunks.Answer;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import net.fabricmc.api.ModInitializer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Registry;
@@ -13,14 +14,19 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.TicketType;
+import net.minecraft.stats.Stat;
 import net.minecraft.stats.Stats;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.EndGatewayBlock;
 import net.minecraft.world.level.block.EndPortalBlock;
 import net.minecraft.world.level.block.NetherPortalBlock;
 import net.minecraft.world.level.block.Portal;
+import net.minecraft.world.level.border.WorldBorder;
 import net.minecraft.world.level.dimension.DimensionType;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.scores.PlayerTeam;
 import net.minecraft.world.scores.Scoreboard;
 import org.slf4j.Logger;
@@ -56,7 +62,8 @@ public final class FairyWorld implements ModInitializer {
     private static final int EDGE = 1;
     /** The view distance that CHUNKS was made for. */
     private static int currentView;
-    private static final Map<UUID, Fairy> FAIRIES = new HashMap<>();
+    /** Also read by network threads (isFairy, for command suggestions). */
+    private static final Map<UUID, Fairy> FAIRIES = new ConcurrentHashMap<>();
     private static final Map<ServerLevel, GeneratedChunks> CHUNKS = new HashMap<>();
     /** Fairies in the same chunk share one ticket, so count them. */
     private static final Map<TicketKey, Integer> TICKETS = new HashMap<>();
@@ -128,6 +135,7 @@ public final class FairyWorld implements ModInitializer {
             if (isTagged(player) || f != null && now - f.lastTagged < GRACE_TICKS) {
                 if (f == null) {
                     FAIRIES.put(player.getUUID(), f = new Fairy());
+                    FairyCommands.resend(player);
                     player.level().updateSleepingPlayerList();
                 }
                 if (isTagged(player)) f.lastTagged = now;
@@ -137,6 +145,7 @@ public final class FairyWorld implements ModInitializer {
                 leaveTeamAsAllay(server, player);
                 release(f);
                 FAIRIES.remove(player.getUUID());
+                FairyCommands.resend(player);
                 player.level().updateSleepingPlayerList();
                 // Back to loading and seeing chunks like everyone else.
                 player.level().getChunkSource().move(player);
@@ -160,11 +169,16 @@ public final class FairyWorld implements ModInitializer {
             f.wall.forget();
             level.getChunkSource().move(player);
         }
+        // Spectators go through walls and the world border, and survival fairies could break things.
+        if (player.entityTags().contains(TAG) && player.gameMode() != GameType.ADVENTURE
+                && !FairyCommands.isOp(player)) {
+            player.setGameMode(GameType.ADVENTURE);
+        }
         if (player.entityTags().contains(TAG)) Flight.on(player);
         else Flight.off(player);
         // Phantoms hunt players who haven't slept; fairies never do.
         if (now % 20 == 0 && player.entityTags().contains(TAG)) {
-            player.resetStat(Stats.CUSTOM.get(Stats.TIME_SINCE_REST));
+            justRested(player);
             joinTeamAsAllay(player);
         }
         if (player.isDeadOrDying()) return;
@@ -174,7 +188,9 @@ public final class FairyWorld implements ModInitializer {
         GeneratedChunks chunks = chunks(level);
         ChunkPos pos = player.chunkPosition();
         Answer here = chunks.isOpen(pos.x(), pos.z(), false);
-        if (here == Answer.YES) {
+        if (!isInside(level.getWorldBorder(), player.getX(), player.getZ())) {
+            backInsideBorder(f, player, level, chunks, now);
+        } else if (here == Answer.YES) {
             f.goodLevel = level;
             f.x = player.getX();
             f.y = player.getY();
@@ -187,6 +203,13 @@ public final class FairyWorld implements ModInitializer {
             bringBack(f, player, level, chunks, now);
         }
         f.wall.tick(player, level, chunks, now);
+    }
+
+    /** 1 and not 0: sleep data packs read 0 as "in bed right now". */
+    private static void justRested(ServerPlayer player) {
+        Stat<?> stat = Stats.CUSTOM.get(Stats.TIME_SINCE_REST);
+        player.getStats().setValue(player, stat, 1);
+        player.level().getScoreboard().forAllObjectives(stat, player, score -> score.set(1));
     }
 
     /** Other clients see an allay (Disguises mod) with the fairy's UUID, and clients work out
@@ -216,7 +239,8 @@ public final class FairyWorld implements ModInitializer {
         if (now % 20 != 0) return;
         for (ServerPlayer other : level.players()) {
             ChunkPos p = other.chunkPosition();
-            if (!isFairy(other) && chunks.isOpen(p.x(), p.z(), false) == Answer.YES) {
+            if (!isFairy(other) && isInside(level.getWorldBorder(), other.getX(), other.getZ())
+                    && chunks.isOpen(p.x(), p.z(), false) == Answer.YES) {
                 player.connection.teleport(other.getX(), other.getY() + 2, other.getZ(),
                         player.getYRot(), player.getXRot());
                 return;
@@ -230,6 +254,53 @@ public final class FairyWorld implements ModInitializer {
             player.teleportTo(spawnLevel, spawn.getX() + 0.5, spawn.getY() + 1, spawn.getZ() + 0.5,
                     java.util.Set.of(), player.getYRot(), player.getXRot(), false);
         }
+    }
+
+    /** Clients stop at the border rounded out to whole blocks, so players may be a little past it. */
+    private static boolean isInside(WorldBorder border, double x, double z) {
+        return x >= Math.floor(border.getMinX()) && x <= Math.ceil(border.getMaxX())
+                && z >= Math.floor(border.getMinZ()) && z <= Math.ceil(border.getMaxZ());
+    }
+
+    /** They got past the world border, or it moved past them. */
+    private static void backInsideBorder(Fairy f, ServerPlayer player, ServerLevel level,
+                                         GeneratedChunks chunks, int now) {
+        WorldBorder border = level.getWorldBorder();
+        if (f.goodLevel == level && !isInside(border, f.x, f.z)) f.goodLevel = null;
+        if (f.goodLevel == null) {
+            double x = inside(player.getX(), border.getMinX(), border.getMaxX());
+            double z = inside(player.getZ(), border.getMinZ(), border.getMaxZ());
+            if (chunks.isOpen((int) Math.floor(x) >> 4, (int) Math.floor(z) >> 4, false) == Answer.YES) {
+                Vec3 free = freeSpot(player, level, x, z);
+                if (free != null) {
+                    player.connection.teleport(free.x, free.y, free.z, player.getYRot(), player.getXRot());
+                    return;
+                }
+            }
+        }
+        bringBack(f, player, level, chunks, now);
+    }
+
+    /** The nearest place between the two sides of the border, a block away from it if that fits. */
+    private static double inside(double at, double min, double max) {
+        double gap = Math.min(1, (max - min) / 2);
+        return Math.clamp(at, min + gap, max - gap);
+    }
+
+    /** At their own height, or the closest free height above and then below it. */
+    private static Vec3 freeSpot(ServerPlayer player, ServerLevel level, double x, double z) {
+        double y = player.getY();
+        int bottom = level.getMinY();
+        int top = bottom + level.dimensionType().logicalHeight();
+        AABB box = player.getBoundingBox().move(x - player.getX(), 0, z - player.getZ());
+        if (level.noCollision(player, box)) return new Vec3(x, y, z);
+        for (int up = 1; y + up < top; up++) {
+            if (level.noCollision(player, box.move(0, up, 0))) return new Vec3(x, y + up, z);
+        }
+        for (int down = 1; y - down > bottom; down++) {
+            if (level.noCollision(player, box.move(0, -down, 0))) return new Vec3(x, y - down, z);
+        }
+        return null;
     }
 
     private static void hold(Fairy f, TicketKey key) {
@@ -265,7 +336,7 @@ public final class FairyWorld implements ModInitializer {
 
     /** Waits for the disk if it has to. */
     public static boolean mayTeleport(ServerLevel to, ServerPlayer player, double x, double z) {
-        boolean ok = isOpenNow(to, BlockPos.containing(x, 0, z));
+        boolean ok = isInside(to.getWorldBorder(), x, z) && isOpenNow(to, BlockPos.containing(x, 0, z));
         if (!ok) Wall.tell(player);
         return ok;
     }

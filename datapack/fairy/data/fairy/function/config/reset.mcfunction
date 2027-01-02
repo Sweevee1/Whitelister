@@ -7,6 +7,7 @@ scoreboard players reset #cd_nightvision fairy_cfg
 scoreboard players reset #cd_light fairy_cfg
 scoreboard players reset #cd_ping fairy_cfg
 scoreboard players reset #cd_sparkle fairy_cfg
+scoreboard players reset #ping_charges fairy_cfg
 scoreboard players reset #gcd fairy_cfg
 scoreboard players reset #light_secs fairy_cfg
 scoreboard players reset #ping_secs fairy_cfg

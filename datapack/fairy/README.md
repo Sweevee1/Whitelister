@@ -73,6 +73,7 @@ They never generate new chunks, so they can't use up exploration for real player
 - The edge is an invisible wall that only their own client knows about, so they glide
   along it without snapping back. A faint grid of sparkles, seen by that fairy only, fades
   in from about 20 blocks away, and touching it says "Nobody has explored beyond here yet". It moves outward as real players explore.
+- The world border stops them too. If it shrinks past them, they are moved back inside.
 - Nether portals work if the other side is explored and already has a portal; the End
   works if it is explored. End gateways are closed to fairies.
 
@@ -91,6 +92,12 @@ item and right-click**. Hover over an item in the inventory (E) to read what it
 does. The items can't be moved, dropped or given away: they snap back into their
 slot. You can also type the command, or click the buttons in the welcome message.
 
+**These are the only commands a fairy can use.** Everything else is refused, such as `/msg`, `/list` and
+the triggers that other data packs give to every player (camera mode, weather). Normal chat works. Ops keep
+all their commands, and so do the console and data packs when they run something on a fairy.
+Everybody else has to wait 10 seconds after joining before commands work, so a new viewer can't use them
+before they become a fairy.
+
 | Slot | Item looks like | Command |
 |---|---|---|
 | 2 | glistering melon | heal |
@@ -108,7 +115,7 @@ slot. You can also type the command, or click the buttons in the welcome message
 | `/trigger fairy_haste` | Haste I for 30s on the closest player | 60s |
 | `/trigger fairy_nightvision` | Night Vision for 60s on the closest player | 60s |
 | `/trigger fairy_light` | A temporary light (level 15) where the fairy is, for 30s | 20s |
-| `/trigger fairy_ping` | Marks the block the fairy looks at (up to 64 blocks) for 5s | 5s |
+| `/trigger fairy_ping` | Marks the block the fairy looks at (up to 64 blocks) for 5s. Holds 3 pings | 5s per ping |
 | `/trigger fairy_sparkle` | Particles and a bell, just for fun | 5s |
 
 The four buffs go to the **closest player within 16 blocks who isn't a fairy** (or a
@@ -117,6 +124,8 @@ A player who just got a buff can't get another from any fairy for 15 seconds
 (`#gcd`), so a crowd of fairies can't stack-spam the streamer. The fairy then sees
 "Player can't receive anymore magic (Ns)". When a power is recharging and the fairy
 tries it, they see the seconds left on their action bar.
+
+**Pings:** a fairy can ping three times in a row. Used pings come back one at a time, every 5 seconds.
 
 **Seeing cooldowns:** while a power recharges, the fairy has a matching effect icon at
 the top right of their screen, with a timer in the inventory screen. Its item shows a
@@ -152,6 +161,7 @@ data modify storage fairy:config flight_speed set value 25
 
 # Cooldowns and durations (seconds)
 scoreboard players set #cd_heal fairy_cfg 60      # also #cd_speed #cd_haste #cd_nightvision #cd_light #cd_ping #cd_sparkle
+scoreboard players set #ping_charges fairy_cfg 3  # pings a fairy can hold
 scoreboard players set #gcd fairy_cfg 15          # per-player cooldown on receiving a buff
 scoreboard players set #light_secs fairy_cfg 30
 scoreboard players set #ping_secs fairy_cfg 5
@@ -171,8 +181,9 @@ The item lore states the default cooldowns and durations. If you change `#cd_*` 
 ## How it works
 
 - **Flight:** the mod gives every player with the `fairy` tag the vanilla "may fly"
-  ability, and takes it away when the tag goes. There is no command for it. Creative and
-  spectator players are left alone.
+  ability, and takes it away when the tag goes. There is no command for it.
+- **Adventure mode only:** the mod puts a fairy back in adventure mode if anything changes it. Ops are
+  left alone, so they can test in creative or spectator mode.
 - **Can't change the world:**
   - `block_interaction_range` and `entity_interaction_range` are set to 0 with modifiers.
   - Weakness 255 and adventure mode back this up.
@@ -197,7 +208,7 @@ The item lore states the default cooldowns and durations. If you change `#cd_*` 
 |---|---|
 | They keep generated chunks loaded around them | They never generate new ones. Mobs don't spawn because of them, only around real players. |
 | Hostile mobs near a fairy (24 blocks) are put on the `fairies` team so they ignore fairies | They still attack everyone else. While calmed they don't push the streamer (team collision rule `pushOtherTeams`), and they go back to normal within a second once no fairy is within 32 blocks. Only mobs with no team are touched. |
-| Phantoms spawn for players who haven't slept | The Fairy World mod keeps fairies' real "time since rest" statistic at 0, so they never cause phantoms. |
+| Phantoms spawn for players who haven't slept | The Fairy World mod keeps fairies' real "time since rest" statistic low, so they never cause phantoms. It is set to 1, because sleep data packs read 0 as "in bed". |
 | They can't sleep | The mod doesn't count them, so they never stop anyone from skipping the night. |
 | They can set off pressure plates, tripwires and sculk sensors | They fly, so they rarely touch the ground. Build with this in mind. |
 | They could trample farmland | Trampling isn't caused by fall *damage*, so `fall_damage_multiplier 0` doesn't stop it. Fairies usually hover; `/gamerule mob_griefing false` stops mob trampling only. Fence off important farms. |

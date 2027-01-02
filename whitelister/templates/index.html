@@ -1035,6 +1035,31 @@
         function onSettingsTabClose() {}
 
         // ── Add player ───────────────────────────────────────────────────────
+        // New names start on Fairy (when that role is on). A name we already have keeps
+        // its role, so giving somebody more time never turns them into a fairy.
+        // A role picked by hand is left alone until the player is added.
+        const addRole = document.getElementById('addRole');
+        let rolePicked = false;
+        function isKnownPlayer(name) {
+            name = name.trim().toLowerCase();
+            return [...document.querySelectorAll('#playerList .player-card, #permanentList .player-card')]
+                .some(card => card.id.replace(/^(perm-)?card-/, '').toLowerCase() === name);
+        }
+        function isPermanentPlayer(name) {
+            return [...document.querySelectorAll('#permanentList .player-card')]
+                .some(card => card.id.replace(/^perm-card-/, '').toLowerCase() === name.toLowerCase());
+        }
+        function suggestRole() {
+            const known = isKnownPlayer(document.getElementById('usernameInput').value);
+            addRole.options[0].textContent = known ? 'Keep current role' : 'No role';
+            if (rolePicked) return;
+            const hasFairy = [...addRole.options].some(o => o.value === 'fairy');
+            addRole.value = hasFairy && !known ? 'fairy' : '';
+        }
+        addRole.addEventListener('change', () => { rolePicked = true; });
+        document.getElementById('usernameInput').addEventListener('input', suggestRole);
+        suggestRole();
+
         document.getElementById('addForm').addEventListener('submit', async e => {
             e.preventDefault();
             const input = document.getElementById('usernameInput');
@@ -1045,11 +1070,16 @@
             const minutes = parseInt(document.getElementById('addMinutes').value) || 0;
             const durationSeconds = (hours * 3600) + (minutes * 60);
             if (durationSeconds < 60) { showToast('Duration must be at least 1 minute', 'error'); return; }
-            const role = document.getElementById('addRole').value;
+            suggestRole();  // the list may have changed since they typed the name
+            const role = addRole.value;
             const body = { username, duration_seconds: durationSeconds };
             if (role) body.role = role;
             btn.disabled = true; btn.textContent = 'Adding…';
             try {
+                await refreshPlayers();  // the list on the page may be a few seconds old
+                if (isPermanentPlayer(username) && !confirm(
+                    `${username} is permanently whitelisted. Adding them here makes them a timed guest: ` +
+                    'they are removed from the whitelist when the time runs out.\n\nAdd them anyway?')) return;
                 const res  = await fetch('/whitelist', {
                     method: 'POST', headers: authHeaders(),
                     body: JSON.stringify(body),
@@ -1058,7 +1088,9 @@
                 if (res.ok) {
                     showToast(role ? `${username} whitelisted as ${role}` : `${username} whitelisted`);
                     input.value = '';
+                    rolePicked = false;
                     await refreshPlayers();
+                    suggestRole();
                 } else {
                     showToast(data.message || 'Error', 'error');
                 }
