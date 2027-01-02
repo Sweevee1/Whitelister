@@ -1,4 +1,4 @@
-# Fairies 2.0.0 (`fairies.jar`, mod id `fairyworld`)
+# Fairies 2.1.0 (`fairies.jar`, mod id `fairyworld`)
 
 The one file a server needs for the fairy role: a server-side Fabric mod for Minecraft 26.3.
 Our code is CC0. The jar also contains the [fairy data pack](../../fairy), the
@@ -30,7 +30,12 @@ never generate chunks.
   a fairy moves near the ground the server keeps sending it "stop" for the step sounds of the
   blocks around them. About one frame of each step is left: next to nothing on grass, a faint
   tick on stone. Movement is untouched.
-- It resets fairies' `time_since_rest` statistic (phantoms), and adds the allay that
+- `FairyCommands` lets fairies type only their power triggers, and offers their client nothing else.
+  Commands run by the console or a data pack are not affected, and neither are ops.
+- Fairies are kept in adventure mode (not ops) and inside the world border, rounded out to whole
+  blocks because that is where clients stop.
+- It sets fairies' `time_since_rest` statistic to 1 every second (phantoms). Not 0: sleep data packs read
+  that as "in bed". It also adds the allay that
   other clients draw to the `fairies` team, so that fairies don't push players.
 
 ## Build

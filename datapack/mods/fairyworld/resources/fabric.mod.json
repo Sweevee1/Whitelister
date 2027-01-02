@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "fairyworld",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "name": "Fairies",
   "description": "Twitch viewers as flying allays. Contains the fairy data pack, flight, the allay disguise and the rule that fairies never generate chunks.",
   "license": "CC0-1.0",
